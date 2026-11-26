@@ -109,7 +109,7 @@ export const NodeView = React.memo(function NodeView({ node }: { node: VisualNod
   return (
     <g
       ref={outer}
-      data-node-id={node.id}
+      data-visual-node={node.id}
       transform={placeTransform(a, env.isometric, along)}
       opacity={opacity}
       filter={a.shadow ? `url(#${shadowFilterId(env.prefix)})` : undefined}

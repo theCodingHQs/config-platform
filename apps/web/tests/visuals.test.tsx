@@ -99,12 +99,23 @@ describe('drawing', () => {
       ...SHAPES.map((s, i): VisualNode => ({ id: `part${i}`, kind: 'preset', ref: s.type, attrs: { ...defaultProps(s), x: 100 + i * 40, y: 100 } })),
     ];
     const { container, getByText } = render(<VisualScene definition={def(nodes, { mode: 'isometric' })} scope={null} />);
-    expect(container.querySelectorAll('[data-node-id]')).toHaveLength(nodes.length + 1);
+    expect(container.querySelectorAll('[data-visual-node]')).toHaveLength(nodes.length + 1);
     expect(getByText('Station A').getAttribute('text-anchor')).toBe('middle');
-    expect(container.querySelector('[data-node-id="g"]')!.getAttribute('transform')).toBe('translate(5 0)');
-    expect(container.querySelector('[data-node-id="g"] g[fill="red"] [data-node-id="c"]')).toBeTruthy();
+    expect(container.querySelector('[data-visual-node="g"]')!.getAttribute('transform')).toBe('translate(5 0)');
+    expect(container.querySelector('[data-visual-node="g"] g[fill="red"] [data-visual-node="c"]')).toBeTruthy();
     // An unsafe picture link is never loaded
     expect(container.querySelector('image')).toBeNull();
+  });
+
+  it("its shapes don't look like page components, so a click on a drawing in the page builder selects the whole visual", () => {
+    const { container } = render(
+      <div data-node-id="od_visual">
+        <VisualScene definition={def([{ id: 'tile-open-bg', kind: 'rect', attrs: { width: 4, height: 4 } }])} scope={null} />
+      </div>,
+    );
+    const shape = container.querySelector('[data-visual-node="tile-open-bg"]')!;
+    expect(shape.closest('[data-node-id]')!.getAttribute('data-node-id')).toBe('od_visual');
+    expect(container.querySelectorAll('[data-node-id]')).toHaveLength(1);
   });
 
   it('follows live data: rules recolour, hidden shapes disappear, effects animate', () => {
@@ -114,7 +125,7 @@ describe('drawing', () => {
     const { container, queryByText, rerender } = render(<VisualScene definition={d} scope={live({ status: 'alarm', busy: false })} />);
     const ellipse = () => container.querySelector('ellipse')!;
     expect(ellipse().getAttribute('fill')).toBe('red');
-    expect(container.querySelector('[data-node-id="lamp"] .vis-fx-blink')).toBeTruthy();
+    expect(container.querySelector('[data-visual-node="lamp"] .vis-fx-blink')).toBeTruthy();
     expect(queryByText('FREE')).toBeTruthy();
     rerender(<VisualScene definition={d} scope={live({ status: 'running', busy: true })} />);
     expect(ellipse().getAttribute('fill')).toBe('grey');
@@ -170,9 +181,9 @@ describe('format', () => {
     expect(getByText('Tank A')).toBeTruthy();
     expect(getByText('5%')).toBeTruthy();
     // Half way between min and max points the needle straight up
-    expect(container.querySelector('[data-node-id="g"] [data-node-id="needle"]')!.innerHTML).not.toContain('rotate(-120');
+    expect(container.querySelector('[data-visual-node="g"] [data-visual-node="needle"]')!.innerHTML).not.toContain('rotate(-120');
     // Below the low limit, the tank's outline blinks
-    expect(container.querySelector('[data-node-id="t"] [data-node-id="shell"] .vis-fx-blink, [data-node-id="t"] [data-node-id="shell"].vis-fx-blink')).toBeTruthy();
+    expect(container.querySelector('[data-visual-node="t"] [data-visual-node="shell"] .vis-fx-blink, [data-visual-node="t"] [data-visual-node="shell"].vis-fx-blink')).toBeTruthy();
   });
 
   it('the process line moves its carrier and lights its stations from the line tags', () => {
@@ -181,13 +192,13 @@ describe('format', () => {
     const symbols = new Map([BUILTIN_SYMBOL_IDS.station, BUILTIN_SYMBOL_IDS.carrier].map((id) => [id, builtinSymbol(id)!.definition]));
     const scope = { live: { line: { carrier: { position: 30000, loaded: 'yes', moving: 'no', lift: 50 }, station4: { status: 'alarm', level: 90 } } } };
     const { container, getByText, getAllByText } = render(<VisualScene definition={d} scope={scope} symbols={symbols} />);
-    expect(container.querySelector('[data-node-id="carrier"]')!.getAttribute('transform')).toBe('translate(1266.3 184)');
+    expect(container.querySelector('[data-visual-node="carrier"]')!.getAttribute('transform')).toBe('translate(1266.3 184)');
     expect(getByText('BUSY')).toBeTruthy();
     expect(getByText('Carrier at 30000 of 30000 mm')).toBeTruthy();
     expect(getAllByText(/^Station [0-9]+$/)).toHaveLength(10);
     // Station 4 is in alarm: its status lamp blinks; the carrier is at the far end, so only that station shows it
-    expect(container.querySelector('[data-node-id="station4"] [data-node-id="status"] .vis-fx-blink')).toBeTruthy();
-    const here = [...container.querySelectorAll('[data-node-id="carrier-here"] polygon')].map((p) => p.getAttribute('fill'));
+    expect(container.querySelector('[data-visual-node="station4"] [data-visual-node="status"] .vis-fx-blink')).toBeTruthy();
+    const here = [...container.querySelectorAll('[data-visual-node="carrier-here"] polygon')].map((p) => p.getAttribute('fill'));
     expect(here.filter((f) => f === 'var(--vis-blue)')).toHaveLength(1);
   });
 });
@@ -405,7 +416,7 @@ describe('symbols', () => {
     const fills = [...container.querySelectorAll('ellipse')].map((e) => e.getAttribute('fill'));
     expect(fills).toEqual(['grey', 'red']);
     // A symbol that isn't there (yet) shows a placeholder, not an error
-    expect(container.querySelector('[data-node-id="c"] rect[stroke-dasharray]')).toBeTruthy();
+    expect(container.querySelector('[data-visual-node="c"] rect[stroke-dasharray]')).toBeTruthy();
   });
 
   it('making a symbol moves the shapes onto its own canvas and keeps the gradients they use', async () => {

@@ -15,7 +15,7 @@ export function toDrawing(svg: SVGSVGElement, clientX: number, clientY: number):
   return { x: p.x, y: p.y };
 }
 
-export const nodeElement = (svg: SVGSVGElement, id: string) => svg.querySelector<SVGGElement>(`[data-node-id="${CSS.escape(id)}"]`);
+export const nodeElement = (svg: SVGSVGElement, id: string) => svg.querySelector<SVGGElement>(`[data-visual-node="${CSS.escape(id)}"]`);
 
 /** The box a node covers on screen, in drawing coordinates */
 export function nodeBox(svg: SVGSVGElement, id: string): Box | null {
@@ -92,7 +92,7 @@ export function hitPath(target: EventTarget | null): string[] {
   let el = target instanceof Element ? target : null;
   while (el && !(el instanceof SVGSVGElement && el.classList.contains("vis-scene"))) {
     if (el.hasAttribute("data-symbol-body")) path.length = 0;
-    const id = el.getAttribute("data-node-id");
+    const id = el.getAttribute("data-visual-node");
     if (id) path.unshift(id);
     el = el.parentElement;
   }

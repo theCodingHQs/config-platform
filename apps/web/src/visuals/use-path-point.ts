@@ -13,7 +13,7 @@ export function usePathPoint(ref: RefObject<SVGGElement | null>, targetId: strin
   useLayoutEffect(() => {
     const g = ref.current;
     const svg = g?.ownerSVGElement;
-    const target = targetId && svg ? svg.querySelector(`[data-node-id="${CSS.escape(targetId)}"]`) : null;
+    const target = targetId && svg ? svg.querySelector(`[data-visual-node="${CSS.escape(targetId)}"]`) : null;
     const shape = target?.querySelector<SVGGeometryElement>(GEOMETRY);
     const parent = g?.parentElement;
     if (!g || !shape || typeof shape.getTotalLength !== "function" || !(parent instanceof SVGGraphicsElement)) {
