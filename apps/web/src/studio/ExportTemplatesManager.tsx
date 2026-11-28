@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   FileSpreadsheet,
@@ -50,8 +50,10 @@ import {
 export function ExportTemplatesManager() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Coming back from the grid designer, the template that was open stays selected
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
-    null,
+    () => (location.state as { selectTemplateId?: string } | null)?.selectTemplateId ?? null,
   );
   const [isCreating, setIsCreating] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
@@ -126,6 +128,14 @@ export function ExportTemplatesManager() {
       setSelectedTemplateId(templates[0].id);
     }
   }, [templates, selectedTemplateId, isCreating]);
+
+  // The template the designer came back from may have been deleted meanwhile: pick another
+  const returnedFromId = (location.state as { selectTemplateId?: string } | null)?.selectTemplateId;
+  useEffect(() => {
+    if (!templatesLoading && returnedFromId && selectedTemplateId === returnedFromId && !templates.some((t) => t.id === returnedFromId)) {
+      setSelectedTemplateId(null);
+    }
+  }, [templatesLoading, templates, returnedFromId, selectedTemplateId]);
 
   // ─── Mutations ───────────────────────────────────────────────────────────
 

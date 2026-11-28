@@ -107,9 +107,17 @@ export const GridMergeRangeSchema = z.object({
 });
 export type GridMergeRange = z.infer<typeof GridMergeRangeSchema>;
 
+/** A threshold of an icon set, colour scale or data bar (Excel's cfvo) */
+const GridCfvoTypeSchema = z.enum(['num', 'percent', 'percentile', 'max', 'min', 'formula']);
+
+/**
+ * Conditional formats, in priority order (the first wins where styles clash). Highlight rules
+ * (cellIs, expression) style matching cells; formulas are relative to the range's top-left cell,
+ * as in Excel ("B2>100" over B2:B20).
+ */
 export const GridConditionalFormatRuleSchema = z.object({
   ref: z.string(), // e.g. "E12:E21"
-  type: z.enum(['iconSet', 'colorScale', 'cellIs', 'expression']),
+  type: z.enum(['iconSet', 'colorScale', 'cellIs', 'expression', 'dataBar']),
   iconSet: z
     .object({
       iconSet: z.string().default('3TrafficLights1'), // '3TrafficLights1', '3Arrows', '3Symbols', etc.
@@ -118,7 +126,7 @@ export const GridConditionalFormatRuleSchema = z.object({
       cfvo: z
         .array(
           z.object({
-            type: z.enum(['num', 'percent', 'max', 'min', 'formula']),
+            type: GridCfvoTypeSchema,
             value: z.any().optional(),
           })
         )
@@ -127,8 +135,23 @@ export const GridConditionalFormatRuleSchema = z.object({
     .optional(),
   cellIs: z
     .object({
-      operator: z.enum(['equal', 'greaterThan', 'lessThan', 'between', 'notEqual']),
+      operator: z.enum([
+        'equal',
+        'notEqual',
+        'greaterThan',
+        'greaterThanOrEqual',
+        'lessThan',
+        'lessThanOrEqual',
+        'between',
+        'notBetween',
+      ]),
       formulae: z.array(z.string()),
+      style: GridCellStyleSchema.optional(),
+    })
+    .optional(),
+  expression: z
+    .object({
+      formula: z.string().min(1, 'formula is required'), // e.g. "AND(B2>0,B2<C2)", no leading "="
       style: GridCellStyleSchema.optional(),
     })
     .optional(),
@@ -136,11 +159,21 @@ export const GridConditionalFormatRuleSchema = z.object({
     .object({
       cfvo: z.array(
         z.object({
-          type: z.enum(['min', 'max', 'num', 'percent']),
+          type: GridCfvoTypeSchema,
           value: z.any().optional(),
           color: z.string(),
         })
       ),
+    })
+    .optional(),
+  dataBar: z
+    .object({
+      min: z.object({ type: GridCfvoTypeSchema, value: z.any().optional() }),
+      max: z.object({ type: GridCfvoTypeSchema, value: z.any().optional() }),
+      color: z.string(),
+      negativeColor: z.string().optional(),
+      gradient: z.boolean().optional().default(true),
+      showValue: z.boolean().optional().default(true),
     })
     .optional(),
 });
@@ -253,7 +286,34 @@ export function validateSingleFormula(formula: string): { valid: boolean; error?
   return { valid: true };
 }
 
-export function validateGridFormulas(template: { sheets: Array<{ cells?: Record<string, any> }> }): {
+/**
+ * Conditional-format formulas are evaluated by Excel, not by the export, so any Excel function
+ * may be used (TODAY, COUNTIF, SEARCH…); only the patterns that reach outside the workbook are refused.
+ */
+export function validateConditionalFormatFormula(formula: string): { valid: boolean; error?: string } {
+  const raw = String(formula ?? '').replace(/^=/, '').trim();
+  for (const { pattern, message } of FORBIDDEN_FORMULA_PATTERNS) {
+    if (pattern.test(raw)) return { valid: false, error: message };
+  }
+  if (/\bHYPERLINK\s*\(/i.test(raw)) return { valid: false, error: 'HYPERLINK is not allowed in conditional formats' };
+  return { valid: true };
+}
+
+/** Every formula a conditional format holds: highlight conditions and formula thresholds */
+function conditionalFormatFormulas(cf: any): string[] {
+  const thresholds = [
+    ...(cf?.iconSet?.cfvo || []),
+    ...(cf?.colorScale?.cfvo || []),
+    ...(cf?.dataBar ? [cf.dataBar.min, cf.dataBar.max] : []),
+  ]
+    .filter((v: any) => v?.type === 'formula' && v.value !== undefined && v.value !== null)
+    .map((v: any) => String(v.value));
+  return [...(cf?.cellIs?.formulae || []), ...(cf?.expression?.formula ? [cf.expression.formula] : []), ...thresholds];
+}
+
+export function validateGridFormulas(template: {
+  sheets: Array<{ cells?: Record<string, any>; conditionalFormats?: any[] }>;
+}): {
   valid: boolean;
   errors: string[];
 } {
@@ -267,6 +327,12 @@ export function validateGridFormulas(template: { sheets: Array<{ cells?: Record<
         if (!check.valid) {
           errors.push(`Sheet ${sIdx + 1} cell ${coord}: ${check.error}`);
         }
+      }
+    }
+    for (const cf of sheet.conditionalFormats || []) {
+      for (const formula of conditionalFormatFormulas(cf)) {
+        const check = validateConditionalFormatFormula(formula);
+        if (!check.valid) errors.push(`Sheet ${sIdx + 1} conditional format ${cf.ref}: ${check.error}`);
       }
     }
   }
@@ -519,7 +585,7 @@ export const BaseGridExportTemplateDefinitionSchema = z.object({
     .max(GRID_LIMITS.MAX_CHARTS, `Max ${GRID_LIMITS.MAX_CHARTS} charts allowed per template`)
     .optional(),
   sheets: z.array(GridSheetDefinitionSchema).min(1),
-  filenameExpression: z.string().optional().default('"budget_report"'),
+  filenameExpression: z.string().optional().default(''),
   pdf: z
     .object({
       mode: z.enum(['table', 'layout']).default('table'),

@@ -35,7 +35,6 @@ export function SymbolPreview({ visual, about, badges, actions }: { visual: Visu
           </button>
         </div>
       </div>
-      {copy.error && <p role="alert" style={{ margin: 0, color: "var(--danger)", fontSize: "var(--font-size-sm)" }}>{(copy.error as Error).message}</p>}
       <div className="card" style={{ padding: "var(--space-4)", display: "grid", placeItems: "center" }}>
         <div style={{ width: "100%", maxWidth: `${Math.min(visual.definition.width * 2, 560)}px` }}>
           <SymbolThumb id={visual.id} height="16rem" />

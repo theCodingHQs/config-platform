@@ -316,8 +316,9 @@ export function evaluatePropValue(
     return { value: propVal, error: null };
   }
 
-  // Check if it is a single expression: {{ expr }}
-  const singleMatch = propVal.match(/^\s*\{\{\s*(.+?)\s*\}\}\s*$/s);
+  // Check if it is a single expression: {{ expr }}. "{{ a }} {{ b }}" is two, not one whose
+  // inside is "a }} {{ b" (that failed to evaluate)
+  const singleMatch = propVal.match(/^\s*\{\{\s*((?:(?!\{\{|\}\}).)+?)\s*\}\}\s*$/s);
   if (singleMatch) {
     return evaluateRawExpression(singleMatch[1], scope);
   }

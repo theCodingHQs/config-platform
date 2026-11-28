@@ -68,6 +68,8 @@ function FavoriteItem({ favorite, info, onNavigate }: { favorite: Favorite; info
       >
         <span className="app-sidebar-icon">{info.icon}</span>
         <span className="app-sidebar-item-title">{title}</span>
+        {/* The icon-only sidebar has no Favorites heading: a star on the icon says why it's here */}
+        <Star className="app-sidebar-favorite-badge" size={10} aria-hidden="true" />
       </NavLink>
       <button
         type="button"

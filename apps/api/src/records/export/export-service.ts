@@ -14,6 +14,7 @@ import {
   buildSafeContentDisposition,
 } from './export-sanitizer.js';
 import { getPdfConverter } from './pdf-converter.js';
+import { evaluateGridExportFilename } from './grid-export-filename.js';
 import type { TenantRole } from '../../auth/auth-types.js';
 import type { ExportTemplateDefinition, SimpleExportTemplateDefinition, ExportTemplateColumn } from '@config-platform/schema';
 
@@ -210,7 +211,13 @@ export class ExportService {
         });
 
         reply.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        reply.header('Content-Disposition', buildSafeContentDisposition(`${templateName || 'grid_export'}.xlsx`));
+        const gridFilename = evaluateGridExportFilename(templateDef.filenameExpression, {
+          templateName,
+          entityName: resolved.entity.name,
+          entityLabel: resolved.entity.label,
+          parameters: params.parameters,
+        });
+        reply.header('Content-Disposition', buildSafeContentDisposition(gridFilename));
         return reply.send(buffer);
       } finally {
         releaseSlot();

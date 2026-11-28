@@ -35,7 +35,6 @@ export function PlacedSymbolNote({ symbolId, onUseCopy }: { symbolId: string; on
       <button type="button" className="btn btn-secondary" style={{ alignSelf: "flex-start" }} disabled={copy.isPending} onClick={() => copy.mutate(symbolId)}>
         <CopyPlus size="1em" /> {copy.isPending ? "Copying…" : "Make my own copy"}
       </button>
-      {copy.error && <p style={{ ...note, color: "var(--danger)" }}>{(copy.error as Error).message}</p>}
     </div>
   );
 }

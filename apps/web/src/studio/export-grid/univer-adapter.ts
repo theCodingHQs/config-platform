@@ -7,59 +7,25 @@ import type {
   GridDataValidation,
 } from "@config-platform/schema";
 
+import { gridToUniverBorderStyle, univerToGridBorderStyle } from "./border-styles";
+import {
+  gridToUniverConditionalRules,
+  univerToGridConditionalRules,
+  UNIVER_CONDITIONAL_FORMATTING_RESOURCE,
+} from "./conditional-formats";
+
 const DEFAULT_GRID_BORDER_COLOR = ["#", "CBD5E1"].join("");
 const REGION_BINDING_FILL = ["#", "F1F5F9"].join("");
 const REGION_BODY_FILL = ["#", "F8FAFC"].join("");
 
+/** Univer's CellValueType.NUMBER */
+const UNIVER_NUMBER_CELL = 2;
+
 /** Resource key the Univer data-validation plugin loads rules from. */
 export const UNIVER_DATA_VALIDATION_RESOURCE = "SHEET_DATA_VALIDATION_PLUGIN";
 
-export interface A1Range {
-  startRow: number;
-  endRow: number;
-  startColumn: number;
-  endColumn: number;
-}
-
-function colLettersToIndex(letters: string): number {
-  let n = 0;
-  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return n - 1;
-}
-
-export function colIndexToLetters(index: number): string {
-  let n = index + 1;
-  let s = "";
-  while (n > 0) {
-    const m = (n - 1) % 26;
-    s = String.fromCharCode(65 + m) + s;
-    n = Math.floor((n - m) / 26);
-  }
-  return s;
-}
-
-/** Parses "C21:AG28" / "B4" (optionally sheet-prefixed) into 0-based Univer range coordinates. */
-export function parseA1(ref: string): A1Range | null {
-  const clean = ref.includes("!") ? ref.split("!").pop()! : ref;
-  const m = clean.trim().toUpperCase().replace(/\$/g, "").match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/);
-  if (!m) return null;
-  const c1 = colLettersToIndex(m[1]);
-  const r1 = parseInt(m[2], 10) - 1;
-  const c2 = m[3] ? colLettersToIndex(m[3]) : c1;
-  const r2 = m[4] ? parseInt(m[4], 10) - 1 : r1;
-  return {
-    startRow: Math.min(r1, r2),
-    endRow: Math.max(r1, r2),
-    startColumn: Math.min(c1, c2),
-    endColumn: Math.max(c1, c2),
-  };
-}
-
-export function toA1(range: A1Range): string {
-  const start = `${colIndexToLetters(range.startColumn)}${range.startRow + 1}`;
-  const end = `${colIndexToLetters(range.endColumn)}${range.endRow + 1}`;
-  return start === end ? start : `${start}:${end}`;
-}
+export { parseA1, toA1, colIndexToLetters, type A1Range } from "./a1-ref";
+import { parseA1, toA1, type A1Range } from "./a1-ref";
 
 /** Converts grid checkbox validations to Univer data-validation rules. */
 export function gridValidationsToUniverRules(validations: GridDataValidation[] = []): any[] {
@@ -110,7 +76,7 @@ export function univerRulesToGridValidations(rules: any[] = []): GridDataValidat
  * - Cell values, formulas, number formats
  * - Cell typography, fills, alignments, borders
  * - Merged cell ranges
- * - Conditional formats (icon sets, CFVO thresholds)
+ * - Conditional formats (icon sets, colour scales, data bars, highlight rules)
  * - Entity/field bindings and repeating regions
  *
  * Addendum rules:
@@ -128,6 +94,7 @@ export function gridTemplateToUniver(
   const sheets: Record<string, any> = {};
   const sheetOrder: string[] = [];
   const validationResource: Record<string, any[]> = {};
+  const conditionalResource: Record<string, any[]> = {};
 
   template.sheets.forEach((sheet, idx) => {
     const sheetId = sheet.id || `sheet_${idx}`;
@@ -222,8 +189,7 @@ export function gridTemplateToUniver(
             const b = s.border[side];
             if (b) {
               uStyle.bd[uSides[side]] = {
-                s: 1, // thin
-                style: b.style || "thin",
+                s: gridToUniverBorderStyle(b.style),
                 cl: b.color
                   ? { rgb: b.color }
                   : { rgb: DEFAULT_GRID_BORDER_COLOR },
@@ -339,8 +305,18 @@ export function gridTemplateToUniver(
       maxCol = Math.max(maxCol, m.endCol);
     }
 
+    // Numbers say they're numbers: Univer only reads a cell typed so for data bars, icon sets and
+    // colour scales, and loaded values aren't typed (formula results and typed-in ones are)
+    for (const row of Object.values(cellData)) {
+      for (const uCell of Object.values(row)) {
+        if (typeof uCell.v === "number" && !uCell.f) uCell.t = UNIVER_NUMBER_CELL;
+      }
+    }
+
     const rules = gridValidationsToUniverRules(sheet.dataValidations);
     if (rules.length > 0) validationResource[sheetId] = rules;
+    const cfRules = gridToUniverConditionalRules(sheet.conditionalFormats, sheetId);
+    if (cfRules.length > 0) conditionalResource[sheetId] = cfRules;
 
     sheets[sheetId] = {
       id: sheetId,
@@ -361,25 +337,26 @@ export function gridTemplateToUniver(
             startColumn: (sheet.freezePanes.colSplit ?? 0) > 0 ? sheet.freezePanes.colSplit! : -1,
           }
         : undefined,
+      // Template-side copies; on save the live rules from the designer's plugins win
       conditionalFormats: sheet.conditionalFormats || [],
       regions: sheet.regions || [],
-      // Template-side copy; on save the live rules from the data-validation model win
       ...(sheet.dataValidations ? { dataValidations: sheet.dataValidations } : {}),
     };
   });
 
+  // The plugins load checkbox and conditional-formatting rules from these
+  const resources = [
+    ...(Object.keys(validationResource).length > 0
+      ? [{ name: UNIVER_DATA_VALIDATION_RESOURCE, data: JSON.stringify(validationResource) }]
+      : []),
+    ...(Object.keys(conditionalResource).length > 0
+      ? [{ name: UNIVER_CONDITIONAL_FORMATTING_RESOURCE, data: JSON.stringify(conditionalResource) }]
+      : []),
+  ];
+
   return {
     id: "workbook_grid",
-    ...(Object.keys(validationResource).length > 0
-      ? {
-          resources: [
-            {
-              name: UNIVER_DATA_VALIDATION_RESOURCE,
-              data: JSON.stringify(validationResource),
-            },
-          ],
-        }
-      : {}),
+    ...(resources.length > 0 ? { resources } : {}),
     schemaVersion: template.schemaVersion ?? 2,
     parameters: template.parameters || [],
     datasets: template.datasets || [],
@@ -394,12 +371,14 @@ export function gridTemplateToUniver(
 
 /**
  * Converts Univer workbook snapshot back to kind: "grid" schema losslessly.
- * `liveValidations` (sheetId → rules from the data-validation model) take precedence over the
- * template copy kept on the snapshot, so checkboxes added or moved in the editor are saved.
+ * `liveValidations` and `liveConditionalFormats` (sheetId → rules from the designer's
+ * data-validation and conditional-formatting models) take precedence over the template copies kept
+ * on the snapshot, so checkboxes and highlight rules added or changed in the editor are saved.
  */
 export function univerToGridTemplate(
   univerSnapshot: any,
   liveValidations?: Record<string, any[]>,
+  liveConditionalFormats?: Record<string, any[]>,
 ): GridExportTemplateDefinition {
   const sheets: GridSheetDefinition[] = [];
 
@@ -523,26 +502,12 @@ export function univerToGridTemplate(
 
               if (s.bd) {
                 const border: any = {};
-                if (s.bd.t)
-                  border.top = {
-                    style: s.bd.t.style || "thin",
-                    color: s.bd.t.cl?.rgb || DEFAULT_GRID_BORDER_COLOR,
-                  };
-                if (s.bd.b)
-                  border.bottom = {
-                    style: s.bd.b.style || "thin",
-                    color: s.bd.b.cl?.rgb || DEFAULT_GRID_BORDER_COLOR,
-                  };
-                if (s.bd.l)
-                  border.left = {
-                    style: s.bd.l.style || "thin",
-                    color: s.bd.l.cl?.rgb || DEFAULT_GRID_BORDER_COLOR,
-                  };
-                if (s.bd.r)
-                  border.right = {
-                    style: s.bd.r.style || "thin",
-                    color: s.bd.r.cl?.rgb || DEFAULT_GRID_BORDER_COLOR,
-                  };
+                const sides = { t: "top", b: "bottom", l: "left", r: "right" } as const;
+                for (const [key, side] of Object.entries(sides) as Array<[keyof typeof sides, (typeof sides)[keyof typeof sides]]>) {
+                  const line = s.bd[key];
+                  const lineStyle = line && univerToGridBorderStyle(line.s, line.style);
+                  if (lineStyle) border[side] = { style: lineStyle, color: line.cl?.rgb || DEFAULT_GRID_BORDER_COLOR };
+                }
                 if (Object.keys(border).length > 0) style.border = border;
               }
 
@@ -580,7 +545,9 @@ export function univerToGridTemplate(
       merges,
       cells,
       regions: us.regions || [],
-      conditionalFormats: us.conditionalFormats || [],
+      conditionalFormats: liveConditionalFormats
+        ? univerToGridConditionalRules(liveConditionalFormats[sheetId] || [])
+        : us.conditionalFormats || [],
       ...(hasFreeze
         ? {
             freezePanes: {
@@ -605,7 +572,7 @@ export function univerToGridTemplate(
     datasets: univerSnapshot.datasets || [],
     ...(univerSnapshot.charts !== undefined ? { charts: univerSnapshot.charts } : {}),
     sheets,
-    filenameExpression: univerSnapshot.filenameExpression || '"budget_export"',
+    filenameExpression: univerSnapshot.filenameExpression ?? "",
     pdf: univerSnapshot.pdf || { mode: "table" },
   };
 }

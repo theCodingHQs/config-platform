@@ -218,7 +218,7 @@ export function ThemeStudio() {
   };
 
   return (
-    <div>
+    <div className="theme-studio">
       {/* Top Header */}
       <div
         style={{

@@ -7,6 +7,7 @@
   "scripts": {
     "setup": "tsx src/setup/index.ts",
     "start": "tsx src/index.ts",
+    "dev": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts"
   },

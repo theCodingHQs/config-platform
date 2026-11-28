@@ -320,6 +320,8 @@ export function ChartEditorModal({
         endCol,
       },
       options: {
+        // Options this editor has no field for (pie slice colours, area fill) stay as they were
+        ...initialChart?.options,
         legend: showLegend,
         stacked: isStacked,
         smooth: isSmooth,
@@ -484,6 +486,8 @@ export function ChartEditorModal({
         endCol: Number(endCol),
       },
       options: {
+        // Options this editor has no field for (pie slice colours, area fill) stay as they were
+        ...initialChart?.options,
         legend: showLegend,
         stacked: isStacked,
         smooth: isSmooth,

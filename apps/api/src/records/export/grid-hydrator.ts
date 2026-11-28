@@ -5,6 +5,7 @@ import {
   type GridCellDefinition,
   type GridRegionDefinition,
   type GridDatasetDefinition,
+  type GridConditionalFormatRule,
   GRID_LIMITS,
   evaluateExpression,
   migrateGridTemplateToV2,
@@ -56,20 +57,21 @@ export function rewriteFormulaCoordinates(
 ): string {
   if (!formula || delta === 0) return formula;
 
-  // 1. Rewrite ranges: e.g. D10:D15 -> D10:D50
+  // 1. Rewrite ranges: e.g. D10:D15 -> D10:D50. Absolute ranges ($D$10:$D$15) grow too, as they
+  // do when Excel inserts rows (conditional formats use them: COUNTIF($B$12:$B$12,B12)).
   let rewritten = formula.replace(
-    /\b([A-Z]+)(\d+):([A-Z]+)(\d+)\b/g,
-    (match, col1, r1Str, col2, r2Str) => {
+    /(?<![A-Za-z0-9_])(\$?[A-Z]+)(\$?)(\d+):(\$?[A-Z]+)(\$?)(\d+)\b/g,
+    (match, col1, abs1, r1Str, col2, abs2, r2Str) => {
       const r1 = parseInt(r1Str, 10);
       const r2 = parseInt(r2Str, 10);
 
       // If range spans the region (starts inside region, ends at regionEnd)
       if (r1 >= regionStartRow1 && r1 <= regionEndRow1 && r2 === regionEndRow1) {
-        return `${col1}${r1}:${col2}${r2 + delta}`;
+        return `${col1}${abs1}${r1}:${col2}${abs2}${r2 + delta}`;
       }
       // If range is completely below the region
       if (r1 > regionEndRow1 && r2 > regionEndRow1) {
-        return `${col1}${r1 + delta}:${col2}${r2 + delta}`;
+        return `${col1}${abs1}${r1 + delta}:${col2}${abs2}${r2 + delta}`;
       }
       return match;
     }
@@ -91,6 +93,34 @@ export function rewriteFormulaCoordinates(
   );
 
   return rewritten;
+}
+
+/**
+ * Conditional formats follow the rows when a region expands: a rule over the region's rows grows
+ * with it and one below it moves down, with the cell references in its formulas.
+ */
+function shiftConditionalFormats(
+  rules: GridConditionalFormatRule[],
+  regionStartRow0: number,
+  regionEndRow0: number,
+  delta: number
+): GridConditionalFormatRule[] {
+  const rewrite = (f: string) => rewriteFormulaCoordinates(f, regionStartRow0 + 1, regionEndRow0 + 1, delta);
+  const rewriteCfvo = <T extends { type: string; value?: any }>(v: T): T =>
+    v.type === 'formula' && v.value !== undefined ? { ...v, value: rewrite(String(v.value)) } : v;
+  return rules.map((cf) => ({
+    ...cf,
+    ref: cf.ref
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => shiftRangeByRegion(part, regionStartRow0, regionEndRow0, delta))
+      .join(' '),
+    ...(cf.cellIs ? { cellIs: { ...cf.cellIs, formulae: cf.cellIs.formulae.map(rewrite) } } : {}),
+    ...(cf.expression ? { expression: { ...cf.expression, formula: rewrite(cf.expression.formula) } } : {}),
+    ...(cf.iconSet?.cfvo ? { iconSet: { ...cf.iconSet, cfvo: cf.iconSet.cfvo.map(rewriteCfvo) } } : {}),
+    ...(cf.colorScale ? { colorScale: { cfvo: cf.colorScale.cfvo.map(rewriteCfvo) } } : {}),
+    ...(cf.dataBar ? { dataBar: { ...cf.dataBar, min: rewriteCfvo(cf.dataBar.min), max: rewriteCfvo(cf.dataBar.max) } } : {}),
+  }));
 }
 
 /**
@@ -202,6 +232,7 @@ export class GridHydrator {
       const shiftedMerges: Array<{ startRow: number; endRow: number; startCol: number; endCol: number }> = [];
       const hydratedRegions: GridRegionDefinition[] = [];
       const shiftedValidations = (sheetDef.dataValidations || []).map((dv) => ({ ...dv }));
+      let shiftedConditionalFormats = sheetDef.conditionalFormats || [];
 
       // Copy original row heights
       if (sheetDef.rowHeights) {
@@ -498,6 +529,7 @@ export class GridHydrator {
           for (const dv of shiftedValidations) {
             dv.ref = shiftRangeByRegion(dv.ref, region.startRow, region.endRow, delta);
           }
+          shiftedConditionalFormats = shiftConditionalFormats(shiftedConditionalFormats, region.startRow, region.endRow, delta);
           for (const ch of hydratedCharts) {
             if (ch.anchor && (ch.anchor.sheetId === sheetDef.id || ch.anchor.sheetId === sheetDef.name)) {
               if (ch.anchor.startRow > region.endRow) {
@@ -617,6 +649,7 @@ export class GridHydrator {
         rowHeights: Object.keys(shiftedRowHeights).length > 0 ? shiftedRowHeights : undefined,
         regions: hydratedRegions,
         ...(sheetDef.dataValidations ? { dataValidations: shiftedValidations } : {}),
+        ...(sheetDef.conditionalFormats ? { conditionalFormats: shiftedConditionalFormats } : {}),
       };
 
       // Sandboxed evaluator: compute and cache formula results on shifted coordinates

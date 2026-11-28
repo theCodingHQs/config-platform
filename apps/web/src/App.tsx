@@ -413,6 +413,8 @@ function AppContent({ user }: { user: CurrentUser }) {
   useEffect(() => {
     localStorage.setItem("sidebar-collapsed", desktopCollapsed ? "1" : "0");
   }, [desktopCollapsed]);
+  // The icon-only sidebar is a desktop layout: the phone menu always opens in full
+  const iconOnly = desktopCollapsed && !mobileMenuOpen;
   const [navSearch, setNavSearch] = useState("");
   // Folders the user has closed; kept per browser so the sidebar stays how they left it
   const [closedFolders, setClosedFolders] = useState<string[]>(() => {
@@ -452,7 +454,8 @@ function AppContent({ user }: { user: CurrentUser }) {
     (pageNavigation?.folders ?? [])
       .filter((folder) => folder.parentId === folderId)
       .reduce((sum, folder) => sum + folderPageCount(folder.id), 0);
-  const renderPageLink = (summary: (typeof visibleNavigationPages)[number], depth: number, hint?: string) => {
+  /** `trail`: the folders it's in ("Maintenance › Jobs"), for the tooltip, since the icon-only sidebar shows no folder names */
+  const renderPageLink = (summary: (typeof visibleNavigationPages)[number], depth: number, hint?: string, trail?: string) => {
     const page = effectivePages.find((candidate) => candidate.id === summary.id);
     if (!page) return null;
     // The page's saved name; definitions don't carry one (migration strips it), so
@@ -462,7 +465,7 @@ function AppContent({ user }: { user: CurrentUser }) {
       <NavLink
         key={page.id}
         to={page.route}
-        title={title}
+        title={trail ? `${trail} › ${title}` : title}
         className={({ isActive }) => `app-sidebar-item ${isActive ? "active" : ""}`}
         // The indent is in CSS (--nav-depth), so the collapsed sidebar can line icons up
         style={{ "--nav-depth": depth } as React.CSSProperties}
@@ -474,12 +477,12 @@ function AppContent({ user }: { user: CurrentUser }) {
       </NavLink>
     ) };
   };
-  const renderNavigation = (folderId: string | null, depth = 0): React.ReactNode => (
+  const renderNavigation = (folderId: string | null, depth = 0, trail?: string): React.ReactNode => (
     <>
-      {visibleNavigationPages.filter((page) => page.folderId === folderId).map((summary) => renderPageLink(summary, depth)?.node)}
+      {visibleNavigationPages.filter((page) => page.folderId === folderId).map((summary) => renderPageLink(summary, depth, undefined, trail)?.node)}
       {(pageNavigation?.folders ?? []).filter((folder) => folder.parentId === folderId).map((folder) => {
-        // The icon-only sidebar always shows every page
-        const open = desktopCollapsed || !closedFolders.includes(folder.id);
+        // The icon-only sidebar always shows every page, under a line instead of the folder's name
+        const open = iconOnly || !closedFolders.includes(folder.id);
         return (
           <div key={folder.id} className={`app-sidebar-folder ${open ? "open" : ""}`}>
             <button
@@ -495,7 +498,7 @@ function AppContent({ user }: { user: CurrentUser }) {
               <span className="app-sidebar-item-title">{folder.name}</span>
               <span className="app-sidebar-count">{folderPageCount(folder.id)}</span>
             </button>
-            {open && <div className="app-sidebar-folder-body">{renderNavigation(folder.id, depth + 1)}</div>}
+            {open && <div className="app-sidebar-folder-body">{renderNavigation(folder.id, depth + 1, trail ? `${trail} › ${folder.name}` : folder.name)}</div>}
           </div>
         );
       })}
@@ -906,8 +909,8 @@ function AppContent({ user }: { user: CurrentUser }) {
               />
               <Route
                 path="/studio/theme"
-                // Always full width: settings and live preview sit side by side
-                element={<div className="page-container page-container-full"><ThemeStudio /></div>}
+                // The same width as the other Studio screens; its settings and preview stack when that's narrow
+                element={<div className="page-container"><ThemeStudio /></div>}
               />
               {/* Full-bleed workspaces */}
               <Route
@@ -931,7 +934,7 @@ function AppContent({ user }: { user: CurrentUser }) {
 
           {/* Responsive Sidebar for Application Pages */}
           <aside
-            className={`app-sidebar ${desktopCollapsed ? "collapsed" : ""} ${
+            className={`app-sidebar ${iconOnly ? "collapsed" : ""} ${
               mobileMenuOpen ? "open" : ""
             }`}
           >
@@ -941,12 +944,12 @@ function AppContent({ user }: { user: CurrentUser }) {
                 type="button"
                 className="app-sidebar-collapse-btn"
                 onClick={() => setDesktopCollapsed((prev) => !prev)}
-                title={desktopCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                title={iconOnly ? "Expand Sidebar" : "Collapse Sidebar"}
                 aria-label={
-                  desktopCollapsed ? "Expand Sidebar" : "Collapse Sidebar"
+                  iconOnly ? "Expand Sidebar" : "Collapse Sidebar"
                 }
               >
-                {desktopCollapsed ? (
+                {iconOnly ? (
                   <ChevronRight size={14} />
                 ) : (
                   <ChevronLeft size={14} />
@@ -955,7 +958,7 @@ function AppContent({ user }: { user: CurrentUser }) {
             </div>
 
             {effectivePages.length > 0 && (
-              desktopCollapsed ? (
+              iconOnly ? (
                 <button
                   type="button"
                   className="app-sidebar-search-icon"
@@ -997,7 +1000,7 @@ function AppContent({ user }: { user: CurrentUser }) {
                   }}
                 />
               )}
-              {searchTerm && !desktopCollapsed ? (
+              {searchTerm && !iconOnly ? (
                 searchResults.length > 0 ? (
                   searchResults
                 ) : (

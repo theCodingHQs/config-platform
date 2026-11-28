@@ -102,6 +102,60 @@ describe('Phase 2B: Grid Export Hydrator & Repeating Regions Engine', () => {
     expect(rewritten4).toBe('=A1+B2');
   });
 
+  it('grows absolute ranges with the region, as Excel does when it inserts rows', () => {
+    expect(rewriteFormulaCoordinates('COUNTIF($B$10:$B$15,B10)>1', 10, 15, 34)).toBe('COUNTIF($B$10:$B$49,B10)>1');
+    expect(rewriteFormulaCoordinates('SUM($C20:$C22)', 10, 15, 34)).toBe('SUM($C54:$C56)');
+    // A sheet-qualified or named reference isn't mistaken for a range start
+    expect(rewriteFormulaCoordinates('SUM(AB10:AB15)', 10, 15, 2)).toBe('SUM(AB10:AB17)');
+  });
+
+  it('moves conditional formats and their formulas with an expanding region', async () => {
+    const template: GridExportTemplateDefinition = {
+      kind: 'grid',
+      version: 1,
+      filenameExpression: '"cf_shift"',
+      pdf: { mode: 'table' },
+      sheets: [
+        {
+          id: 'sheet_cf',
+          name: 'Employees',
+          order: 0,
+          merges: [],
+          cells: {
+            '1:1': { value: 'Salary' },
+            '2:1': { value: '{{ Salary }}', binding: { entityId, fieldId: fSalaryId, displayLabel: 'Salary' } },
+            '8:1': { formula: '=SUM(B3:B8)' },
+          },
+          regions: [
+            {
+              id: 'reg',
+              entityId,
+              displayLabel: 'Band',
+              startRow: 2,
+              endRow: 7,
+              startCol: 1,
+              endCol: 1,
+              columns: [{ col: 1, fieldId: fSalaryId, displayLabel: 'Salary' }],
+            },
+          ],
+          conditionalFormats: [
+            { ref: 'B3:B8', type: 'cellIs', cellIs: { operator: 'greaterThan', formulae: ['5000'], style: { fill: { fgColor: '#FEE2E2' } } } },
+            { ref: 'B3:B8', type: 'expression', expression: { formula: 'AND(B3<>"",COUNTIF($B$3:$B$8,B3)>1)' } },
+            { ref: 'B9', type: 'expression', expression: { formula: 'B9>B2' } },
+          ],
+        },
+      ],
+    };
+
+    const hydrated = await gridHydrator.hydrateGridDefinition(template, { tenantId, userRole: 'owner' });
+    // 40 records into a 6-row region: delta 34
+    expect(hydrated.sheets[0].conditionalFormats).toEqual([
+      expect.objectContaining({ ref: 'B3:B42', cellIs: expect.objectContaining({ formulae: ['5000'] }) }),
+      expect.objectContaining({ ref: 'B3:B42', expression: { formula: 'AND(B3<>"",COUNTIF($B$3:$B$42,B3)>1)' } }),
+      expect.objectContaining({ ref: 'B43', expression: { formula: 'B43>B2' } }),
+    ]);
+  });
+
   it('shifts a reference at the end of a formula, including bare references (regression)', () => {
     // The tracker's week rows are just "C22" (TARGETS MET); left unshifted they read a machine row
     expect(rewriteFormulaCoordinates('C22', 21, 21, 7)).toBe('C29');

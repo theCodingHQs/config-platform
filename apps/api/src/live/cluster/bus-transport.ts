@@ -65,7 +65,13 @@ export class PgBusTransport implements BusTransport {
   }
 }
 
-/** Every bus created on the same hub hears every publish: several "servers" in one test */
+/** Postgres refuses a notification payload of 8000 bytes or more */
+export const MAX_NOTIFY_BYTES = 7999;
+
+/**
+ * Every bus created on the same hub hears every publish: several "servers" in one test. It refuses
+ * what Postgres would refuse, so a test can't pass with events too large for the real thing.
+ */
 export class MemoryBusHub {
   private readonly handlers = new Set<(text: string) => void>();
 
@@ -73,6 +79,7 @@ export class MemoryBusHub {
     let mine: ((text: string) => void) | null = null;
     return {
       publish: async (text) => {
+        if (Buffer.byteLength(text, 'utf8') > MAX_NOTIFY_BYTES) throw new Error('payload string too long');
         for (const h of [...this.handlers]) h(text);
       },
       listen: async (handler) => {

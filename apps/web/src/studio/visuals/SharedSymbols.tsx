@@ -8,16 +8,19 @@ import { useNavigate } from "react-router-dom";
 import { sharedItemId, sharedRef, type Visual } from "@config-platform/schema";
 import { SharedBadges, StopSharingButton } from "../../library/SharedControls";
 import { useSharedChange, useSharedItems } from "../../library/use-shared";
+import { useStatusNotify } from "../../context/app-bar-context";
 import { visualKey } from "../../visuals/visuals-api";
 import { SymbolCard } from "./BuiltinSymbols";
 import { SymbolPreview, muted } from "./SymbolPreview";
 
-const Problem = ({ text }: { text: string | null }) =>
-  text ? <p role="alert" style={{ margin: 0, color: "var(--danger)", fontSize: "var(--font-size-sm)" }}>{text}</p> : null;
+/** A refusal to stop sharing goes to the status bar, like other actions' results */
+function useSymbolSharedChange() {
+  const notify = useStatusNotify();
+  return useSharedChange((message) => notify("error", message));
+}
 
 export function SharedSymbolCards({ grid }: { grid: React.CSSProperties }) {
   const { data = [] } = useSharedItems("symbol");
-  const change = useSharedChange();
   if (!data.length) {
     return (
       <p style={{ ...muted, margin: 0 }}>
@@ -26,16 +29,13 @@ export function SharedSymbolCards({ grid }: { grid: React.CSSProperties }) {
     );
   }
   return (
-    <>
-      <Problem text={change.problem} />
-      <ul style={grid}>
-        {data.map((s) => (
-          <li key={s.id} className="card" style={{ padding: "var(--space-3)" }}>
-            <SymbolCard to={`/studio/visuals/${sharedRef(s.id)}`} thumbId={sharedRef(s.id)} name={s.name} description={s.description} badges={<SharedBadges item={s} />} />
-          </li>
-        ))}
-      </ul>
-    </>
+    <ul style={grid}>
+      {data.map((s) => (
+        <li key={s.id} className="card" style={{ padding: "var(--space-3)" }}>
+          <SymbolCard to={`/studio/visuals/${sharedRef(s.id)}`} thumbId={sharedRef(s.id)} name={s.name} description={s.description} badges={<SharedBadges item={s} />} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -43,13 +43,10 @@ export function SharedSymbolView({ visual }: { visual: Visual }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data = [] } = useSharedItems("symbol");
-  const change = useSharedChange();
+  const change = useSymbolSharedChange();
   const item = data.find((s) => s.id === sharedItemId(visual.id));
   return (
     <>
-      <div style={{ marginBottom: "var(--space-3)" }}>
-        <Problem text={change.problem} />
-      </div>
       <SymbolPreview
         visual={visual}
         badges={item && <SharedBadges item={item} />}

@@ -117,6 +117,57 @@ describe('Univer Spreadsheet Engine Adapter Round-Trip Tests', () => {
     expect(restored).toEqual(original);
   });
 
+  it('keeps every border line style, as Univer shows and saves it', () => {
+    const styles = ['thin', 'medium', 'thick', 'dotted', 'hair', 'dashed', 'double'] as const;
+    const original: GridExportTemplateDefinition = {
+      kind: 'grid',
+      version: 1,
+      schemaVersion: 2,
+      parameters: [],
+      datasets: [],
+      filenameExpression: '"borders_test"',
+      pdf: { mode: 'table' },
+      sheets: [
+        {
+          id: 'sheet_borders',
+          name: 'Borders',
+          order: 0,
+          merges: [],
+          cells: Object.fromEntries(
+            styles.map((style, row) => [`${row}:0`, { value: style, style: { border: { top: { style, color: '#94A3B8' }, bottom: { style, color: '#94A3B8' } } } }]),
+          ),
+          regions: [],
+          conditionalFormats: [],
+        },
+      ],
+    };
+
+    const snapshot = gridTemplateToUniver(original);
+    // Univer draws the number, so "thick" has to reach it as thick, not as a thin line
+    const univerNumbers = styles.map((_, row) => snapshot.sheets.sheet_borders.cellData[row][0].s.bd.t.s);
+    expect(univerNumbers).toEqual([1, 8, 13, 3, 2, 4, 7]);
+    expect(univerToGridTemplate(snapshot)).toEqual(original);
+  });
+
+  it('reads borders drawn in the designer, which carry only the Univer number', () => {
+    const snapshot = {
+      sheetOrder: ['s'],
+      sheets: {
+        s: {
+          id: 's',
+          name: 'Drawn',
+          cellData: { 0: { 0: { v: 'x', s: { bd: { t: { s: 13, cl: { rgb: '#000000' } }, b: { s: 9 }, l: { s: 0 } } } } } },
+          mergeData: [],
+        },
+      },
+    };
+    expect(univerToGridTemplate(snapshot).sheets[0].cells['0:0'].style?.border).toEqual({
+      top: { style: 'thick', color: '#000000' },
+      // Medium dashed isn't a template style: the nearest one is kept
+      bottom: { style: 'dashed', color: '#CBD5E1' },
+    });
+  });
+
   it('preserves styles stored by Univer as workbook-level style references', () => {
     const snapshot = {
       sheetOrder: ['sheet_styles'],

@@ -8,14 +8,17 @@ export function useSharedItems(kind: SharedKind) {
   return useQuery({ queryKey: sharedListKey(kind), queryFn: () => sharedApi.list(kind) });
 }
 
-/** Stopping sharing (refused while something still uses it, and says what) */
-export function useSharedChange() {
+/**
+ * Stopping sharing (refused while something still uses it, and says what). The refusal is kept
+ * as `problem` to show in place, or handed to `onError` (a screen's status bar) when given.
+ */
+export function useSharedChange(onError?: (message: string) => void) {
   const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
   const unpublish = useMutation({
     mutationFn: (id: string) => sharedApi.unpublish(id),
     onMutate: () => setProblem(null),
-    onError: (err: Error) => setProblem(err.message),
+    onError: (err: Error) => (onError ? onError(err.message) : setProblem(err.message)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SHARED_KEY }),
   });
   return { unpublish, problem };

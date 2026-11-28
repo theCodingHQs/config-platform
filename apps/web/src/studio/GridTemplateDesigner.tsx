@@ -60,6 +60,11 @@ import {
 } from '@config-platform/schema';
 import { gridTemplateToUniver, univerToGridTemplate } from './export-grid/univer-adapter';
 import { ChartEditorModal } from './export-grid/ChartEditorModal';
+import { DatasetRowsEditor } from './export-grid/DatasetRowsEditor';
+import { datasetFieldOptions } from './export-grid/dataset-field-options';
+import { FileNameSetting } from './export-grid/FileNameSetting';
+import { DatasetGroupingEditor } from './export-grid/DatasetGroupingEditor';
+import { GroupedRowFields } from './export-grid/GroupedRowFields';
 import { ChartOverlayCanvas, GridChartFloatDomCard, createChartDataStore } from './export-grid/ChartOverlayCanvas';
 import { useOptionalMetadata } from '../context/metadata-context';
 import { ShareButton } from '../library/ShareButton';
@@ -78,6 +83,7 @@ import '@univerjs/sheets-numfmt-ui/lib/index.css';
 import '@univerjs/drawing-ui/lib/index.css';
 import '@univerjs/sheets-drawing-ui/lib/index.css';
 import '@univerjs/sheets-data-validation-ui/lib/index.css';
+import '@univerjs/sheets-conditional-formatting-ui/lib/index.css';
 
 // Univer Facade
 import '@univerjs/core/facade';
@@ -124,6 +130,13 @@ import {
 import { UniverSheetsDataValidationUIPlugin } from '@univerjs/sheets-data-validation-ui';
 import SheetsDataValidationEnUS from '@univerjs/sheets-data-validation/locale/en-US';
 import SheetsDataValidationUIEnUS from '@univerjs/sheets-data-validation-ui/locale/en-US';
+import {
+  UniverSheetsConditionalFormattingPlugin,
+  ConditionalFormattingRuleModel,
+} from '@univerjs/sheets-conditional-formatting';
+import { UniverSheetsConditionalFormattingUIPlugin } from '@univerjs/sheets-conditional-formatting-ui';
+import SheetsConditionalFormattingEnUS from '@univerjs/sheets-conditional-formatting/locale/en-US';
+import SheetsConditionalFormattingUIEnUS from '@univerjs/sheets-conditional-formatting-ui/locale/en-US';
 import SheetsEnUS from '@univerjs/sheets/locale/en-US';
 import SheetsUIEnUS from '@univerjs/sheets-ui/locale/en-US';
 import UIEnUS from '@univerjs/ui/locale/en-US';
@@ -603,7 +616,9 @@ export function GridTemplateDesigner() {
             DrawingUIEnUS,
             SheetsDrawingUIEnUS,
             SheetsDataValidationEnUS,
-            SheetsDataValidationUIEnUS
+            SheetsDataValidationUIEnUS,
+            SheetsConditionalFormattingEnUS,
+            SheetsConditionalFormattingUIEnUS
           ),
         },
         ...({ telemetry: false } as any),
@@ -651,6 +666,9 @@ export function GridTemplateDesigner() {
         univer.registerPlugin(UniverDataValidationPlugin);
         univer.registerPlugin(UniverSheetsDataValidationPlugin);
         univer.registerPlugin(UniverSheetsDataValidationUIPlugin);
+        // Highlight rules, colour scales, data bars and icon sets, drawn live and saved with the template
+        univer.registerPlugin(UniverSheetsConditionalFormattingPlugin);
+        univer.registerPlugin(UniverSheetsConditionalFormattingUIPlugin);
       }
 
       const workbook = univer.createUnit(UniverInstanceType.UNIVER_SHEET, data);
@@ -906,6 +924,23 @@ export function GridTemplateDesigner() {
     }
   };
 
+  /** Current conditional-formatting rules per sheet, or undefined when the plugin isn't running (tests). */
+  const readLiveConditionalRules = (snapshot: any): Record<string, any[]> | undefined => {
+    try {
+      const injector = (univerRef.current as any)?.__getInjector?.();
+      const model = injector?.get(ConditionalFormattingRuleModel);
+      if (!model || !workbookRef.current) return undefined;
+      const unitId = workbookRef.current.getUnitId();
+      const rules: Record<string, any[]> = {};
+      for (const sheetId of snapshot.sheetOrder || Object.keys(snapshot.sheets || {})) {
+        rules[sheetId] = model.getSubunitRules(unitId, sheetId) || [];
+      }
+      return rules;
+    } catch {
+      return undefined;
+    }
+  };
+
   // ─── Extract & Validate Grid Draft ─────────────────────────────────────────
   const extractAndValidateGridDraft = (): {
     draft: GridExportTemplateDefinition | null;
@@ -920,7 +955,7 @@ export function GridTemplateDesigner() {
       if (unsupported.length > 0) {
         setUnsupportedWarnings(unsupported);
       }
-      gridDraft = univerToGridTemplate(snapshot, readLiveValidationRules(snapshot));
+      gridDraft = univerToGridTemplate(snapshot, readLiveValidationRules(snapshot), readLiveConditionalRules(snapshot));
     } else if (template?.draft?.kind === 'grid') {
       gridDraft = template.draft as GridExportTemplateDefinition;
     } else {
@@ -932,6 +967,7 @@ export function GridTemplateDesigner() {
     gridDraft.datasets = (template?.draft as any)?.datasets || [];
     gridDraft.parameters = (template?.draft as any)?.parameters || [];
     gridDraft.charts = (template?.draft as any)?.charts || gridDraft.charts || [];
+    gridDraft.filenameExpression = (template?.draft as any)?.filenameExpression ?? gridDraft.filenameExpression ?? '';
 
     // 1. Check Caps
     const capsCheck = validateGridCaps(gridDraft);
@@ -1820,6 +1856,7 @@ export function GridTemplateDesigner() {
   const allEntities = metadata?.entities || [];
   const baseEntity = allEntities.find((e: any) => e.id === currentDataset?.source.baseEntityId);
   const baseEntityRefFields = (baseEntity?.fields || []).filter((f: any) => f.type === 'reference');
+  const datasetFields = currentDataset ? datasetFieldOptions(currentDataset, allEntities) : [];
 
   useEffect(() => {
     if (!appBar) return;
@@ -1886,7 +1923,8 @@ export function GridTemplateDesigner() {
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={() => navigate('/templates')}
+            // Back to Export Templates, with this template still selected
+            onClick={() => navigate('/studio/export-templates', { state: { selectTemplateId: id } })}
             style={{ padding: 'var(--space-1) var(--space-2)' }}
             title="Back to Templates"
           >
@@ -1897,6 +1935,18 @@ export function GridTemplateDesigner() {
             <span style={{ fontWeight: 600, fontSize: 'var(--font-size-md)' }}>
               {template?.name || 'Grid Template Designer'}
             </span>
+            {template?.draft?.kind === 'grid' && (
+              <FileNameSetting
+                value={(template.draft as any).filenameExpression}
+                templateName={template.name}
+                entityLabel={allEntities.find((e: any) => e.id === template.entityId)?.label}
+                parameters={currentParameters}
+                onChange={(filenameExpression) => {
+                  setTemplate((prev) => (prev ? { ...prev, draft: { ...(prev.draft as any), filenameExpression } } : prev));
+                  setHasUnsavedChanges(true);
+                }}
+              />
+            )}
             {hasUnsavedChanges && (
               <span
                 style={{
@@ -2486,6 +2536,8 @@ export function GridTemplateDesigner() {
                           ))}
                       </div>
 
+                      <DatasetGroupingEditor dataset={currentDataset} fields={datasetFields} onChange={handleUpdateCurrentDataset} />
+
                       {/* Aggregates Section */}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                         <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>Aggregates</span>
@@ -2504,6 +2556,7 @@ export function GridTemplateDesigner() {
                             data-testid="aggregate-fn"
                             value={newAggFn}
                             onChange={(e) => setNewAggFn(e.target.value as any)}
+                            style={{ width: 'auto' }}
                           >
                             <option value="sum">SUM</option>
                             <option value="avg">AVG</option>
@@ -2583,6 +2636,7 @@ export function GridTemplateDesigner() {
                             className="input input-sm"
                             value={newParamType}
                             onChange={(e) => setNewParamType(e.target.value)}
+                            style={{ width: 'auto' }}
                           >
                             <option value="text">Text</option>
                             <option value="number">Number</option>
@@ -2638,6 +2692,13 @@ export function GridTemplateDesigner() {
                           </div>
                         ))}
                       </div>
+
+                      <DatasetRowsEditor
+                        dataset={currentDataset}
+                        fields={datasetFields}
+                        parameters={currentParameters}
+                        onChange={handleUpdateCurrentDataset}
+                      />
 
                       {/* Preview 50 Rows */}
                       <div style={{ marginTop: 'var(--space-2)', borderTop: 'var(--border-width) solid var(--border)', paddingTop: 'var(--space-2)' }}>
@@ -2817,6 +2878,13 @@ export function GridTemplateDesigner() {
                         </button>
                       </div>
                     ))}
+
+                  <GroupedRowFields
+                    dataset={currentDataset}
+                    fields={datasetFields}
+                    canAddToRegion={activeRegions.length > 0}
+                    onAddToRegion={(fieldId, label) => handleAddColumnToRegion(fieldId, label, activeRegions[0].id)}
+                  />
 
                   {/* Aggregates (KPI) */}
                   {(currentDataset.aggregates || []).map((agg) => (

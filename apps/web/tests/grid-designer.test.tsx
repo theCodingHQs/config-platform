@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import {
   Univer,
   LocaleType,
@@ -253,6 +253,26 @@ describe('Phase 2A: Grid Template Designer Frontend Suite', () => {
       // Verify no foreign network requests were fired
       expect(foreignRequests).toEqual([]);
     });
+  });
+
+  it('the back button returns to Export Templates with this template selected', async () => {
+    function ManagerStub() {
+      const state = useLocation().state as { selectTemplateId?: string } | null;
+      return <div>Export Templates screen, selected {state?.selectTemplateId}</div>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/studio/export-templates/tpl_1/designer']}>
+        <Routes>
+          <Route path="/studio/export-templates/:id/designer" element={<GridTemplateDesigner />} />
+          <Route path="/studio/export-templates" element={<ManagerStub />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByText('Test Budget Template')).toBeInTheDocument());
+
+    // It used to go to /templates, a page that doesn't exist
+    fireEvent.click(screen.getByTitle('Back to Templates'));
+    expect(screen.getByText('Export Templates screen, selected tpl_1')).toBeInTheDocument();
   });
 
   it('offers multiple starter layouts and applies the selected template', async () => {

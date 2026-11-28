@@ -19,6 +19,16 @@ import type { TenantRole } from '../../auth/auth-types.js';
 /** Postgres type OIDs node-postgres returns as strings: INT8 (bigint, COUNT) and NUMERIC. */
 const PG_STRING_NUMBER_TYPES = new Set([20, 1700]);
 
+/** "is empty" and "is not empty" compare with nothing */
+const needsFilterValue = (operator: string | undefined) => operator !== 'is_null' && operator !== 'not_null';
+
+/** A value to compare with: a range or list needs at least one filled-in item */
+function hasFilterValue(val: unknown): boolean {
+  if (val === undefined || val === null || val === '') return false;
+  if (Array.isArray(val)) return val.some((v) => v !== undefined && v !== null && v !== '');
+  return true;
+}
+
 export class GridHydrationForbiddenError extends Error {
   public statusCode = 403;
   constructor(message: string) {
@@ -500,10 +510,10 @@ export class DatasetQueryBuilder {
       const res = this.resolveFieldPath(filter.fieldPath, baseEntity, joinsMeta, aliasToEntity);
       checkFieldForbidden(res);
 
-      let val = filter.value;
-      if (filter.parameterId) {
-        val = boundParameters[filter.parameterId];
-      }
+      const val = filter.parameterId ? boundParameters[filter.parameterId] : filter.value;
+      // A filter with nothing to compare with yet (an optional parameter left blank, or a value not
+      // filled in) means "any": it is skipped. Compared with NULL it would match no rows at all.
+      if (needsFilterValue(filter.operator) && !hasFilterValue(val)) continue;
 
       const colExpr = `${res.tableAlias}."${res.physicalColumn}"`;
 
@@ -546,17 +556,20 @@ export class DatasetQueryBuilder {
         case 'not_null':
           whereConditions.push(`${colExpr} IS NOT NULL`);
           break;
-        case 'between':
-          if (Array.isArray(val) && val.length >= 2) {
-            whereConditions.push(`${colExpr} BETWEEN $${paramIndex++} AND $${paramIndex++}`);
-            params.push(val[0]);
-            params.push(val[1]);
-          } else if (val && typeof val === 'object' && val.start && val.end) {
-            whereConditions.push(`${colExpr} BETWEEN $${paramIndex++} AND $${paramIndex++}`);
-            params.push(val.start);
-            params.push(val.end);
+        case 'between': {
+          // [from, to] or a date range { start, end }; with one end left open it is "at least" or "at most"
+          const range = val as any;
+          const [from, to] = Array.isArray(range) ? range : [range?.start, range?.end];
+          if (hasFilterValue(from)) {
+            whereConditions.push(`${colExpr} >= $${paramIndex++}`);
+            params.push(from);
+          }
+          if (hasFilterValue(to)) {
+            whereConditions.push(`${colExpr} <= $${paramIndex++}`);
+            params.push(to);
           }
           break;
+        }
         default:
           whereConditions.push(`${colExpr} = $${paramIndex++}`);
           params.push(val);

@@ -1129,6 +1129,14 @@ input:-webkit-autofill:active {
   align-items: center;
 }
 
+/* Rows keep their height: a list taller than the sidebar scrolls instead of squeezing the links */
+.app-sidebar-nav > *,
+.app-sidebar-folder > *,
+.app-sidebar-folder-body > *,
+.app-sidebar-favorites > * {
+  flex-shrink: 0;
+}
+
 .app-sidebar-item {
   display: flex;
   align-items: center;
@@ -1178,8 +1186,9 @@ input:-webkit-autofill:active {
   display: none;
 }
 
-/* Collapsed: every icon on one centred line; a thin line above each folder shows where its
-   pages start, since the names (and indents) are hidden */
+/* Collapsed: every icon on one centred line. Folder headings are left out (a folder icon looked
+   like a page, and clicking it did nothing visible); a thin line above each folder's pages shows
+   where the group starts, and each page's tooltip names its folder. */
 .app-sidebar.collapsed .app-sidebar-folder {
   display: flex;
   flex-direction: column;
@@ -1191,10 +1200,7 @@ input:-webkit-autofill:active {
 }
 
 .app-sidebar.collapsed .app-sidebar-folder-summary {
-  justify-content: center;
-  padding: 0;
-  width: 44px;
-  height: 32px;
+  display: none;
 }
 
 .app-sidebar.collapsed .app-sidebar-item {
@@ -1283,13 +1289,20 @@ input:-webkit-autofill:active {
 }
 
 /* Theme Studio: settings (tabs) and live preview side by side, stacked on narrow screens */
+/* Settings and live preview side by side; stacked when the screen's own width is narrow (it
+   follows the workspace content width, which the Layout tab can make small) */
+.theme-studio {
+  container: theme-studio / inline-size;
+}
+
 .theme-studio-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--spacing-6);
   align-items: start;
 }
-@media (max-width: 1100px) {
+
+@container theme-studio (max-width: 1000px) {
   .theme-studio-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1922,5 +1935,19 @@ input:-webkit-autofill:active {
 }
 
 .app-sidebar.collapsed .app-sidebar-favorites-title {
-  padding: var(--spacing-1) 0;
+  display: none;
+}
+
+/* The star on a favorite's icon, only in the icon-only sidebar (the expanded one has a heading) */
+.app-sidebar-favorite-badge {
+  display: none;
+}
+
+.app-sidebar.collapsed .app-sidebar-favorite-badge {
+  display: block;
+  position: absolute;
+  top: var(--spacing-1);
+  right: var(--spacing-1);
+  color: var(--warning);
+  fill: var(--warning);
 }

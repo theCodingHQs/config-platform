@@ -43,7 +43,8 @@ function Section({ icon, title, intro, children }: { icon: React.ReactNode; titl
         </h2>
         <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>{intro}</p>
       </div>
-      {children}
+      {/* The card spans the screen like the other Studio screens; its form stays a readable width */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", maxWidth: "52rem" }}>{children}</div>
     </section>
   );
 }
@@ -92,7 +93,7 @@ export function PlatformSetup() {
   if (error || !view) return <p style={{ color: "var(--danger)" }}>{(error as Error)?.message || "Platform setup could not be loaded"}</p>;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", maxWidth: "52rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
       <div>
         <h1 style={{ margin: 0, fontSize: "var(--font-size-2xl)", fontWeight: 700, display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
           <Server size="1em" style={{ color: "var(--accent)" }} /> Platform setup

@@ -9,12 +9,19 @@ import type {
 import { extractRangeChartData, indexToColLetter, parseA1Range } from './chart-range-helper.js';
 import { evaluateAndCacheSheetFormulas } from './formula-evaluator.js';
 import { injectNativeCharts, type NativeChartSpec } from './xlsx-native-charts.js';
+import { hexToArgb } from './excel-colors.js';
+import { addConditionalFormats } from './xlsx-conditional-formats.js';
 
 /** ExcelJS writes this as built-in format 14, which Excel shows in the reader's regional short-date style. */
 const EXCEL_REGIONAL_SHORT_DATE = 'mm-dd-yy';
 
-/** Checked → green ☑, unchecked → grey ☐ (sections: positive;negative;zero). */
-export const CHECKBOX_NUM_FMT = '[Color10]"☑";[Color10]"☑";[Color16]"☐"';
+/**
+ * Checked → ☑, unchecked → ☐ (sections: positive;negative;zero). No colour of its own: the box takes
+ * the cell's font colour, as the designer draws it.
+ */
+export const CHECKBOX_NUM_FMT = '"☑";"☑";"☐"';
+/** The designer's checkbox colour for a cell with no font colour (its theme's primary 600) */
+export const CHECKBOX_DEFAULT_COLOR = '#2C53F1';
 /** Hidden sheet with the numeric choices used by checkbox dropdowns. */
 export const CHECKBOX_VALUES_SHEET = '_checkbox_values';
 
@@ -47,26 +54,7 @@ export function buildNativeChartSpecs(
   return specs;
 }
 
-/**
- * Converts standard CSS / Hex colors (#RRGGBB or #RGB) to Excel 8-character ARGB format ('FFRRGGBB').
- */
-export function hexToArgb(hex?: string): string | undefined {
-  if (!hex) return undefined;
-  let clean = hex.replace(/^#/, '').trim();
-  if (clean.length === 3) {
-    clean = clean
-      .split('')
-      .map((c) => c + c)
-      .join('');
-  }
-  if (clean.length === 6) {
-    return `FF${clean.toUpperCase()}`;
-  }
-  if (clean.length === 8) {
-    return clean.toUpperCase();
-  }
-  return undefined;
-}
+export { hexToArgb } from './excel-colors.js';
 
 /**
  * Maps GridCellStyle to ExcelJS Cell style object
@@ -244,6 +232,7 @@ export class GridXlsxRenderer {
             const cell = ws.getCell(r + 1, c + 1);
             if (cell.value === null || cell.value === undefined || cell.value === '') cell.value = unchecked;
             cell.numFmt = CHECKBOX_NUM_FMT;
+            if (!cell.font?.color) cell.font = { ...(cell.font || {}), color: { argb: hexToArgb(CHECKBOX_DEFAULT_COLOR) } };
             cell.alignment = { ...(cell.alignment || {}), horizontal: 'center', vertical: 'middle' };
           }
         }
@@ -270,41 +259,8 @@ export class GridXlsxRenderer {
         }
       }
 
-      // 5. Conditional Formatting (Icon Sets, Color Scales, CellIs)
-      if (sheetDef.conditionalFormats && sheetDef.conditionalFormats.length > 0) {
-        for (const cf of sheetDef.conditionalFormats) {
-          if (cf.type === 'iconSet') {
-            const iconSetRule: any = {
-              type: 'iconSet',
-              iconSet: cf.iconSet?.iconSet || '3TrafficLights1',
-              reverse: Boolean(cf.iconSet?.reverse),
-              showValue: cf.iconSet?.showValue !== false,
-              cfvo: cf.iconSet?.cfvo || [
-                { type: 'percent', value: 0 },
-                { type: 'percent', value: 33 },
-                { type: 'percent', value: 67 },
-              ],
-            };
-            ws.addConditionalFormatting({
-              ref: cf.ref,
-              rules: [iconSetRule],
-            });
-          } else if (cf.type === 'cellIs' && cf.cellIs) {
-            ws.addConditionalFormatting({
-              ref: cf.ref,
-              rules: [
-                {
-                  type: 'cellIs',
-                  priority: 1,
-                  operator: cf.cellIs.operator as any,
-                  formulae: cf.cellIs.formulae,
-                  style: cf.cellIs.style as any,
-                },
-              ],
-            });
-          }
-        }
-      }
+      // 5. Conditional formatting: icon sets, colour scales, data bars, highlight rules
+      addConditionalFormats(ws, sheetDef.conditionalFormats);
     }
 
     // 6. Embed Charts as PNG images at anchors

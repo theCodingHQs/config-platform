@@ -505,6 +505,29 @@ describe('Phase 2C: Datasets for Grid Templates Backend Suite', () => {
     const resLegit = await datasetQueryBuilder.executeDatasetQuery(dataset, ctxLegit);
     expect(resLegit.rows.length).toBe(2);
 
+    // An optional parameter left blank filters nothing out (it used to match NULL and return no rows)
+    const everyRow = await datasetQueryBuilder.executeDatasetQuery({ ...dataset, filters: [] }, getContext());
+    const resBlank = await datasetQueryBuilder.executeDatasetQuery(dataset, { ...getContext(), exportParams: {} });
+    expect(everyRow.rows.length).toBeGreaterThan(2);
+    expect(resBlank.rows.length).toBe(everyRow.rows.length);
+    // So is a filter whose value isn't filled in yet, rather than blanking the report
+    const resUnfilled = await datasetQueryBuilder.executeDatasetQuery({ ...dataset, filters: [{ fieldPath: 'units', operator: 'neq' }] }, getContext());
+    expect(resUnfilled.rows.length).toBe(everyRow.rows.length);
+    // A range open at one end is "at least" / "at most"
+    const unitsOf = (rows: any[]) => rows.map((r) => Number(r.units));
+    const atLeast = await datasetQueryBuilder.executeDatasetQuery({ ...dataset, filters: [{ fieldPath: 'units', operator: 'between', value: [50, null] }] }, getContext());
+    expect(unitsOf(atLeast.rows).every((u) => u >= 50)).toBe(true);
+    expect(atLeast.rows.length).toBe(unitsOf(everyRow.rows).filter((u) => u >= 50).length);
+    const both = await datasetQueryBuilder.executeDatasetQuery({ ...dataset, filters: [{ fieldPath: 'units', operator: 'between', value: [10, 60] }] }, getContext());
+    expect(both.rows.length).toBe(unitsOf(everyRow.rows).filter((u) => u >= 10 && u <= 60).length);
+
+    // "is empty" with no value is still applied
+    const resEmpty = await datasetQueryBuilder.executeDatasetQuery(
+      { ...dataset, filters: [{ fieldPath: 'machine.name', operator: 'is_null', parameterId: 'param_machine' }] },
+      { ...getContext(), exportParams: {} }
+    );
+    expect(resEmpty.rows.length).toBe(0);
+
     // Injection Attempt 1: Classic SQL injection string
     const ctxAttack1 = {
       ...getContext(),

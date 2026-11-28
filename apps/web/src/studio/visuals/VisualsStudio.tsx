@@ -11,6 +11,7 @@ import { Field } from "../live/Field";
 import { BuiltinSymbolCards, BuiltinSymbolView } from "./BuiltinSymbols";
 import { SharedSymbolCards, SharedSymbolView } from "./SharedSymbols";
 import { VisualEditor } from "./VisualEditor";
+import { useStatusNotify } from "../../context/app-bar-context";
 
 /** A symbol starts as a small flat canvas; draw one station, lamp or cart on it */
 const blankSymbol = () => ({ ...emptyVisualDefinition("flat"), width: 200, height: 200, inputs: [] });
@@ -107,17 +108,20 @@ function SectionTitle({ children, count }: { children: React.ReactNode; count?: 
 function VisualsList() {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState<VisualKind | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  // Action results go to the status bar, as on the other Studio screens
+  const notify = useStatusNotify();
   const [search, setSearch] = useState("");
   const { data: visuals = [], isLoading } = useQuery({ queryKey: VISUALS_KEY, queryFn: visualsApi.list });
   const remove = useMutation({
-    mutationFn: visualsApi.remove,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: VISUALS_KEY, exact: true }),
-    onError: (err: Error) => setProblem(err.message),
+    mutationFn: (v: VisualSummary) => visualsApi.remove(v.id),
+    onSuccess: (_, v) => {
+      notify("success", `Deleted "${v.name}"`);
+      return queryClient.invalidateQueries({ queryKey: VISUALS_KEY, exact: true });
+    },
+    onError: (err: Error) => notify("error", err.message),
   });
   const onDelete = (v: VisualSummary) => {
-    setProblem(null);
-    if (window.confirm(`Delete "${v.name}"? This can't be undone.`)) remove.mutate(v.id);
+    if (window.confirm(`Delete "${v.name}"? This can't be undone.`)) remove.mutate(v);
   };
   const term = search.trim().toLowerCase();
   const matches = (v: VisualSummary) => v.name.toLowerCase().includes(term);
@@ -125,7 +129,7 @@ function VisualsList() {
   const symbols = visuals.filter((v) => v.kind === "symbol" && matches(v));
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", maxWidth: "72rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: "16rem" }}>
           <h1 style={{ margin: 0, fontSize: "var(--font-size-2xl)", fontWeight: 700, display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
@@ -156,11 +160,6 @@ function VisualsList() {
         )}
       </div>
       {creating && <NewVisualForm kind={creating} onCancel={() => setCreating(null)} />}
-      {problem && (
-        <p role="alert" style={{ margin: 0, color: "var(--danger)", fontSize: "var(--font-size-sm)" }}>
-          {problem}
-        </p>
-      )}
       {isLoading ? (
         <p style={{ color: "var(--text-muted)" }}>Loading…</p>
       ) : (

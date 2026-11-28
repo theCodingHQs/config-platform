@@ -394,6 +394,36 @@ describe('Phase B: Grid Designer Charts UI', () => {
     expect(savedChart.source.kind).toBe('dataset');
   });
 
+  it('editing a chart keeps the options the editor has no field for (slice colours, area fill)', () => {
+    const handleSave = vi.fn();
+    const existing: GridChartDefinition = {
+      id: 'c_pie',
+      title: 'Share',
+      type: 'pie',
+      source: { kind: 'range', sheetId: 'sheet_0', categoryRange: 'A2:A4', series: [{ name: 'Value', range: 'B2:B4' }] },
+      anchor: { sheetId: 'sheet_0', startRow: 0, startCol: 4, endRow: 12, endCol: 10 },
+      options: { legend: true, area: true, sliceColors: ['#10B981', '#F59E0B', '#EF4444'] },
+    };
+    render(
+      <ChartEditorModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={handleSave}
+        initialChart={existing}
+        datasets={[]}
+        sheets={[{ id: 'sheet_0', name: 'Sheet 1', order: 0, merges: [], cells: {}, regions: [], conditionalFormats: [] }]}
+      />
+    );
+
+    fireEvent.change(screen.getByDisplayValue('Share'), { target: { value: 'Share by status' } });
+    fireEvent.click(screen.getByTestId('save-chart-btn'));
+
+    const saved = handleSave.mock.calls[0][0] as GridChartDefinition;
+    expect(saved.title).toBe('Share by status');
+    expect(saved.options.sliceColors).toEqual(['#10B981', '#F59E0B', '#EF4444']);
+    expect(saved.options.area).toBe(true);
+  });
+
   it('renders ChartOverlayCanvas floating cards over spreadsheet in design view', () => {
     const handleEdit = vi.fn();
     const handleDelete = vi.fn();

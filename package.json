@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "dev": "pnpm --filter @config-platform/schema --filter @config-platform/edge-agent build && pnpm --parallel  --filter @config-platform/web --filter @config-platform/demo-sources run dev",
     "dev:api": "pnpm --filter @config-platform/api dev",
     "dev:web": "pnpm --filter @config-platform/web dev",
     "bootstrap:owner": "pnpm --filter @config-platform/api bootstrap:owner",

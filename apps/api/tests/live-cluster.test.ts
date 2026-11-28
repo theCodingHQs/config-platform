@@ -124,6 +124,18 @@ describe('live data across several servers', () => {
     await settle();
     expect(heard).toHaveBeenCalledTimes(1);
     expect(Object.keys(heard.mock.calls[0][0].values)).toHaveLength(400);
+    // A pushed body is JSON inside JSON: every quote is escaped again, and non-ASCII text is more
+    // bytes than characters. Parts measured in characters went past Postgres's 8000-byte limit
+    // ("payload string too long") and the event never arrived.
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const body = JSON.stringify({ readings: Array.from({ length: 600 }, (_, i) => ({ "tag": `Linie ${i} · Temperatur °C`, "value": i * 1.5, "unit": "°C", "quality": "good" })) });
+    a.publish({ t: 'push', connectionId: 'lc_1', payload: body });
+    await settle();
+    expect(failed).not.toHaveBeenCalled();
+    failed.mockRestore();
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard.mock.calls[1][0]).toEqual({ t: 'push', connectionId: 'lc_1', payload: body });
+
     // A server doesn't hear its own events
     const self = vi.fn();
     a.on(self);

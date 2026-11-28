@@ -1,7 +1,9 @@
 /**
  * Live events shared by this app's servers. Each server ignores its own events (it already acted
  * on them) and reassembles large ones: Postgres limits a notification to 8000 bytes, so events
- * are split into parts and joined again on arrival.
+ * are split into parts and joined again on arrival. Parts carry the event as base64: plain ASCII
+ * that JSON leaves as it is, so a part is exactly as many bytes as counted. (Slices of the JSON
+ * itself grew past the limit once their quotes were escaped, and non-ASCII text counts double.)
  */
 import crypto from 'node:crypto';
 import type { LiveConnectionStatus, LiveRuleRun, TagValue } from '@config-platform/schema';
@@ -41,17 +43,17 @@ export type LiveBusEvent =
 interface Envelope {
   o: string; // origin server
   e?: LiveBusEvent; // whole event
-  p?: { id: string; i: number; n: number; d: string }; // part i of n
+  p?: { id: string; i: number; n: number; d: string; b?: 1 }; // part i of n; b: d is base64
 }
 
-/** Under Postgres's 8000-byte limit, leaving room for the envelope */
+/** Bytes of a whole event, or of a part's data: under Postgres's 8000, leaving room for the envelope */
 const MAX_PART = 7000;
 const PART_TIMEOUT_MS = 10_000;
 
 export class LiveBus {
   readonly serverId = crypto.randomBytes(6).toString('hex');
   private readonly listeners = new Set<(event: LiveBusEvent) => void>();
-  private readonly parts = new Map<string, { chunks: string[]; received: number; timer: NodeJS.Timeout }>();
+  private readonly parts = new Map<string, { chunks: string[]; received: number; base64: boolean; timer: NodeJS.Timeout }>();
 
   constructor(private readonly transport: BusTransport) {}
 
@@ -72,15 +74,18 @@ export class LiveBus {
 
   publish(event: LiveBusEvent): void {
     const whole = JSON.stringify({ o: this.serverId, e: event } satisfies Envelope);
-    const send = (text: string) => this.transport.publish(text).catch((err) => console.error('[live bus] publish failed:', err.message));
-    if (whole.length <= MAX_PART) {
+    const send = (text: string) =>
+      this.transport.publish(text).catch((err) => console.error(`[live bus] publish failed (${event.t}):`, err.message));
+    if (Buffer.byteLength(whole, 'utf8') <= MAX_PART) {
       void send(whole);
       return;
     }
-    const data = JSON.stringify(event);
+    const data = Buffer.from(JSON.stringify(event), 'utf8').toString('base64');
     const id = crypto.randomBytes(6).toString('hex');
     const n = Math.ceil(data.length / MAX_PART);
-    for (let i = 0; i < n; i++) void send(JSON.stringify({ o: this.serverId, p: { id, i, n, d: data.slice(i * MAX_PART, (i + 1) * MAX_PART) } } satisfies Envelope));
+    for (let i = 0; i < n; i++) {
+      void send(JSON.stringify({ o: this.serverId, p: { id, i, n, d: data.slice(i * MAX_PART, (i + 1) * MAX_PART), b: 1 } } satisfies Envelope));
+    }
   }
 
   private receive(text: string): void {
@@ -95,10 +100,10 @@ export class LiveBus {
     if (envelope.p) this.collect(envelope.p);
   }
 
-  private collect({ id, i, n, d }: NonNullable<Envelope['p']>): void {
+  private collect({ id, i, n, d, b }: NonNullable<Envelope['p']>): void {
     let entry = this.parts.get(id);
     if (!entry) {
-      entry = { chunks: new Array(n), received: 0, timer: setTimeout(() => this.parts.delete(id), PART_TIMEOUT_MS) };
+      entry = { chunks: new Array(n), received: 0, base64: b === 1, timer: setTimeout(() => this.parts.delete(id), PART_TIMEOUT_MS) };
       entry.timer.unref?.();
       this.parts.set(id, entry);
     }
@@ -110,7 +115,9 @@ export class LiveBus {
     clearTimeout(entry.timer);
     this.parts.delete(id);
     try {
-      this.emit(JSON.parse(entry.chunks.join('')));
+      const joined = entry.chunks.join('');
+      // Parts from a server still running the older version carry the JSON as it is
+      this.emit(JSON.parse(entry.base64 ? Buffer.from(joined, 'base64').toString('utf8') : joined));
     } catch {
       /* a corrupted event is dropped */
     }

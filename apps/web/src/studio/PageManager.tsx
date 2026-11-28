@@ -204,7 +204,7 @@ export const PageManager: React.FC = () => {
             {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
           </select>
           <div className="page-tree-actions">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/studio/pages/${page.id}`)} style={{ gap: 'var(--spacing-1)' }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(`/studio/pages/${page.id}`)} style={{ gap: 'var(--spacing-1)' }}>
               <PencilRuler size={14} /> Builder
             </button>
             <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={`Settings for ${page.name}`} title="Page settings" onClick={() => setPageDialog({ mode: 'edit', page })}>

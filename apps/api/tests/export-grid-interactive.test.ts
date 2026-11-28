@@ -14,6 +14,7 @@ import {
   buildNativeChartSpecs,
   CHECKBOX_NUM_FMT,
   CHECKBOX_VALUES_SHEET,
+  CHECKBOX_DEFAULT_COLOR,
 } from '../src/records/export/grid-xlsx-renderer.js';
 import { evaluateAndCacheSheetFormulas } from '../src/records/export/formula-evaluator.js';
 import { buildChartXml, toAbsoluteSheetRef } from '../src/records/export/xlsx-native-charts.js';
@@ -86,6 +87,9 @@ describe('Interactive grid templates: checkbox cells and native Excel charts', (
     // Checkbox cells: ☑/☐ display format plus a dropdown whose choices are real numbers.
     // Regression: a literal "1,0" list holds text, so Excel rejected a typed 1 (a number).
     expect(ws.getCell('C21').numFmt).toBe(CHECKBOX_NUM_FMT);
+    // The box takes the cell's font colour, as the designer draws it (the format adds no colour)
+    expect(CHECKBOX_NUM_FMT).not.toContain('[Color');
+    expect(ws.getCell('C21').font?.color?.argb).toBe('FF10B981');
     const dv = (ws as any).dataValidations.find('C21');
     expect(dv).toMatchObject({ type: 'list', formulae: [`'${CHECKBOX_VALUES_SHEET}'!$A$1:$A$2`] });
     const values = wb.getWorksheet(CHECKBOX_VALUES_SHEET)!;
@@ -167,6 +171,35 @@ describe('Interactive grid templates: checkbox cells and native Excel charts', (
     const ws = wb.getWorksheet('Production Tracker')!;
     expect(ws.getCell('C21').numFmt).toBe(CHECKBOX_NUM_FMT);
     expect(ws.getCell('AG28').value).toBe(0);
+  });
+
+  it('a checkbox cell with no font colour gets the designer default colour', async () => {
+    const template: GridExportTemplateDefinition = {
+      kind: 'grid',
+      version: 1,
+      schemaVersion: 2,
+      parameters: [],
+      datasets: [],
+      filenameExpression: '"checkboxes"',
+      pdf: { mode: 'table' },
+      sheets: [
+        {
+          id: 's1',
+          name: 'Checks',
+          order: 0,
+          merges: [],
+          cells: { '0:0': { value: 1 }, '0:1': { value: 0, style: { font: { color: '#DC2626' } } } },
+          regions: [],
+          conditionalFormats: [],
+          dataValidations: [{ id: 'dv1', ref: 'A1:B1', type: 'checkbox', checkedValue: 1, uncheckedValue: 0 }],
+        },
+      ],
+    };
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await renderGridTemplateToXlsxBuffer(template));
+    const ws = wb.getWorksheet('Checks')!;
+    expect(ws.getCell('A1').font?.color?.argb).toBe(`FF${CHECKBOX_DEFAULT_COLOR.slice(1)}`);
+    expect(ws.getCell('B1').font?.color?.argb).toBe('FFDC2626');
   });
 
   it('caches computed values in native charts so they render before Excel recalculates', async () => {
