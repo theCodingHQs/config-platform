@@ -290,19 +290,18 @@ describe('Phase 2A: Grid Template Designer Frontend Suite', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Starter Templates' }));
     expect(screen.getByRole('dialog', { name: 'Choose a starter layout' })).toBeInTheDocument();
-    expect(screen.getByText('Executive Dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Operations Board')).toBeInTheDocument();
-    expect(screen.getByText('Financial Overview')).toBeInTheDocument();
-    expect(screen.getByText('Audit Register')).toBeInTheDocument();
+    expect(screen.getByText('Summary report')).toBeInTheDocument();
+    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.getByText('Daily checklist')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Operations Board starter template' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Register starter template' }));
     await waitFor(() => {
-      expect(screen.getByText('Applied Operations Board template')).toBeInTheDocument();
+      expect(screen.getByText('Applied Register template')).toBeInTheDocument();
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('offers the interactive Production Target Tracker starter and loads its charts', async () => {
+  it('offers the interactive Daily checklist starter and loads its charts', async () => {
     render(
       <MemoryRouter initialEntries={['/studio/export-templates/tpl_1/designer']}>
         <Routes>
@@ -316,15 +315,15 @@ describe('Phase 2A: Grid Template Designer Frontend Suite', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Starter Templates' }));
-    expect(screen.getByText('Production Target Tracker')).toBeInTheDocument();
+    expect(screen.getByText('Daily checklist')).toBeInTheDocument();
     expect(screen.getByText('Interactive')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Apply Production Target Tracker starter template' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Daily checklist starter template' }));
     await waitFor(() => {
-      expect(screen.getByText('Applied Production Target Tracker template')).toBeInTheDocument();
+      expect(screen.getByText('Applied Daily checklist template')).toBeInTheDocument();
     });
-    // The four range charts render as overlay cards
-    for (const id of ['chart_production_daily_pct', 'chart_production_overall', 'chart_production_per_day', 'chart_production_progress']) {
+    // Its two range charts render as overlay cards
+    for (const id of ['chart_daily_pct', 'chart_progress']) {
       expect(await screen.findByTestId(`chart-overlay-${id}`)).toBeInTheDocument();
     }
   });

@@ -45,6 +45,7 @@ import {
   validateGridFormulas,
   detectUnsupportedContent,
   buildGridStarterTemplate,
+  describeGridStarter,
   GRID_STARTER_TEMPLATES,
   type GridStarterTemplateId,
   type GridExportTemplateDefinition,
@@ -63,6 +64,8 @@ import { ChartEditorModal } from './export-grid/ChartEditorModal';
 import { DatasetRowsEditor } from './export-grid/DatasetRowsEditor';
 import { datasetFieldOptions } from './export-grid/dataset-field-options';
 import { FileNameSetting } from './export-grid/FileNameSetting';
+import { datasetRowKeys } from './export-grid/dataset-keys';
+import { loadDatasetChartData } from './export-grid/dataset-chart-data';
 import { DatasetGroupingEditor } from './export-grid/DatasetGroupingEditor';
 import { GroupedRowFields } from './export-grid/GroupedRowFields';
 import { ChartOverlayCanvas, GridChartFloatDomCard, createChartDataStore } from './export-grid/ChartOverlayCanvas';
@@ -260,6 +263,8 @@ export function GridTemplateDesigner() {
 
   // Live values for range-sourced charts, refreshed after every sheet mutation
   const chartDataStoreRef = useRef(createChartDataStore());
+  // Dataset-sourced charts' real values while previewing with data (sample bars otherwise)
+  const datasetChartDataRef = useRef<Map<string, ChartRenderData>>(new Map());
   const refreshLiveChartDataRef = useRef<() => void>(() => {});
   const liveChartRafRef = useRef<number | null>(null);
   const scheduleLiveChartRefresh = useCallback(() => {
@@ -1018,7 +1023,7 @@ export function GridTemplateDesigner() {
                 };
               }
               const ds = (gridDraft.datasets || []).find((d) => d.id === datasetId);
-              if (ds && fieldId && !ds.fields?.some((f) => f.id === fieldId || f.name === fieldId)) {
+              if (ds && fieldId && !datasetRowKeys(ds).has(fieldId)) {
                 return {
                   draft: null,
                   errors: [`Binding references unknown field '${fieldId}' in dataset '${ds.name}' at cell ${coord}`],
@@ -1055,7 +1060,7 @@ export function GridTemplateDesigner() {
             const ds = (gridDraft.datasets || []).find((d) => d.id === reg.datasetId);
             if (ds && reg.columns) {
               for (const col of reg.columns) {
-                if (col.fieldId && !ds.fields?.some((f) => f.id === col.fieldId || f.name === col.fieldId)) {
+                if (col.fieldId && !datasetRowKeys(ds).has(col.fieldId)) {
                   return {
                     draft: null,
                     errors: [`Region '${reg.id}' references unknown field '${col.fieldId}' in dataset '${ds.name}'`],
@@ -1187,12 +1192,14 @@ export function GridTemplateDesigner() {
     else showNotification('success', `Applied ${name} template`);
   };
 
+  /** The entity this template exports; starters build on its fields */
+  const starterEntity = template
+    ? metadata?.entities?.find((e: any) => e.id === template.entityId) || { id: template.entityId, name: template.name || 'Entity' }
+    : null;
+
   const handleApplyStarterTemplate = (kind: GridStarterTemplateId) => {
-    if (!template) return;
-    const targetEntity = metadata?.entities?.find((e: any) => e.id === template.entityId) || {
-      id: template.entityId,
-      name: template.name || 'Entity',
-    };
+    if (!template || !starterEntity) return;
+    const targetEntity = starterEntity;
     const starterName = GRID_STARTER_TEMPLATES.find((starter) => starter.id === kind)?.name || 'Starter';
     applyLayout(buildGridStarterTemplate(targetEntity, kind), starterName);
   };
@@ -1231,6 +1238,12 @@ export function GridTemplateDesigner() {
           initUniverWithData(univerData);
           setViewMode('preview');
           showNotification('success', 'Previewing with live tenant data (first 50 rows)');
+          // Dataset charts get their real values too (read-only dataset previews)
+          void loadDatasetChartData(((res.draft as any).charts as GridChartDefinition[]) || [], (res.draft as any).datasets || [], (ds) => fetchDatasetPreview(id, ds)).then((data) => {
+            if (viewModeRef.current !== 'preview') return;
+            datasetChartDataRef.current = data;
+            scheduleLiveChartRefresh();
+          });
         }
       } catch (err: any) {
         showNotification('error', err.message || 'Failed to fetch preview data');
@@ -1239,6 +1252,7 @@ export function GridTemplateDesigner() {
       }
     } else {
       viewModeRef.current = 'design';
+      datasetChartDataRef.current = new Map();
       setViewMode('design');
       setPreviewCharts(null);
       // Scratch edits made on preview data are discarded with it
@@ -1467,7 +1481,7 @@ export function GridTemplateDesigner() {
   // Recompute range-chart data from the live sheet (cell values include formula results), so
   // charts follow edits and checkbox clicks the same way the exported native Excel charts do.
   refreshLiveChartDataRef.current = () => {
-    const next = new Map<string, ChartRenderData>();
+    const next = new Map<string, ChartRenderData>(datasetChartDataRef.current);
     for (const chart of displayCharts) {
       if (chart.source.kind !== 'range') continue;
       const { sheetId, categoryRange, series } = chart.source;
@@ -3324,7 +3338,7 @@ export function GridTemplateDesigner() {
                   Choose a starter layout
                 </h2>
                 <p style={{ margin: 'var(--space-1) 0 0', color: 'var(--text-muted)', fontSize: 'var(--font-size-sm)' }}>
-                  Applying replaces the current draft layout. Each template is connected to {template?.name || 'this entity'} and can be customized afterward.
+                  Applying replaces the current draft layout. Each is built from the fields of {(starterEntity as any)?.label || starterEntity?.name || 'this entity'} and can be changed afterward.
                 </p>
               </div>
               <button
@@ -3347,11 +3361,9 @@ export function GridTemplateDesigner() {
             >
               {GRID_STARTER_TEMPLATES.map((starter) => {
                 const Icon = {
-                  executive: FileSpreadsheet,
-                  operations: Sliders,
-                  financial: Calculator,
-                  audit: Table,
-                  production: CheckSquare,
+                  summary: FileSpreadsheet,
+                  register: Table,
+                  checklist: CheckSquare,
                 }[starter.id];
                 return (
                   <button
@@ -3392,6 +3404,9 @@ export function GridTemplateDesigner() {
                       <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-size-xs)', lineHeight: 1.5 }}>
                         {starter.description}
                       </span>
+                      {starterEntity && (
+                        <span style={{ fontSize: 'var(--font-size-xs)', lineHeight: 1.5 }}>{describeGridStarter(starterEntity, starter.id)}</span>
+                      )}
                     </span>
                   </button>
                 );

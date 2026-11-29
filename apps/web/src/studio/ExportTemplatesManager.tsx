@@ -36,7 +36,7 @@ import { useMetadata } from "../context/metadata-context";
 import { useStatusNotify } from "../context/app-bar-context";
 import {
   buildGridStarterTemplate,
-  buildExecutiveReportTemplate,
+  describeGridStarter,
   GRID_STARTER_TEMPLATES,
   type GridStarterTemplateId,
   type SimpleExportTemplateDefinition,
@@ -67,7 +67,7 @@ export function ExportTemplatesManager() {
     "grid",
   );
   const [gridPreset, setGridPreset] = useState<GridStarterTemplateId | "blank">(
-    "executive",
+    "summary",
   );
 
   // Editor draft state
@@ -255,15 +255,16 @@ export function ExportTemplatesManager() {
       showError("Please create an entity first before creating an export template.");
       return;
     }
-    const execDraft = buildExecutiveReportTemplate(ent);
+    // The Summary report starter: figures, a breakdown and charts for a chosen period
+    const summaryDraft = buildGridStarterTemplate(ent, "summary");
     createExportTemplate({
-      name: `${ent.label || ent.name} Executive Summary`,
+      name: `${ent.label || ent.name} Summary`,
       entityId: ent.id,
-      draft: execDraft,
+      draft: summaryDraft,
     })
       .then((created) => {
         queryClient.invalidateQueries({ queryKey: ["export-templates"] });
-        showSuccess(`Generated executive template for ${ent.label || ent.name}`);
+        showSuccess(`Generated a summary report for ${ent.label || ent.name}`);
         navigate(`/studio/export-templates/${created.id}/designer`);
       })
       .catch((err) => {
@@ -769,59 +770,7 @@ export function ExportTemplatesManager() {
                         gap: "var(--space-3)",
                       }}
                     >
-                      <div
-                        onClick={() => setGridPreset("executive")}
-                        style={{
-                          padding: "var(--space-3)",
-                          borderRadius: "var(--radius-control)",
-                          border:
-                            gridPreset === "executive"
-                              ? "2px solid var(--accent)"
-                              : "var(--border-width) solid var(--border)",
-                          backgroundColor:
-                            gridPreset === "executive"
-                              ? "var(--accent-subtle)"
-                              : "var(--surface-subtle)",
-                          cursor: "pointer",
-                          transition: "all 0.15s ease",
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "var(--space-2)",
-                            marginBottom: "var(--space-1)",
-                          }}
-                        >
-                          <FileSpreadsheet
-                            size={16}
-                            style={{ color: "var(--accent)" }}
-                          />
-                          <span
-                            style={{
-                              fontWeight: 600,
-                              fontSize: "var(--font-size-sm)",
-                              color: "var(--text-main)",
-                            }}
-                          >
-                            Executive KPI & Breakdown
-                          </span>
-                        </div>
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "var(--font-size-xs)",
-                            color: "var(--text-muted)",
-                            lineHeight: 1.4,
-                          }}
-                        >
-                          Four live KPI cards, totals, and a formatted,
-                          entity-connected table with room for additional rows.
-                        </p>
-                      </div>
-
-                      {GRID_STARTER_TEMPLATES.filter((starter) => starter.id !== "executive").map((starter) => (
+                      {GRID_STARTER_TEMPLATES.map((starter) => (
                         <button
                           key={starter.id}
                           type="button"
@@ -920,6 +869,20 @@ export function ExportTemplatesManager() {
                         </p>
                       </div>
                     </div>
+                    {/* What the chosen starter will build on, so the choice isn't a guess */}
+                    {gridPreset !== "blank" && entities.some((e) => e.id === newTemplateEntityId) && (
+                      <p
+                        data-testid="starter-uses"
+                        style={{
+                          margin: "var(--space-2) 0 0",
+                          fontSize: "var(--font-size-xs)",
+                          color: "var(--text-muted)",
+                        }}
+                      >
+                        {describeGridStarter(entities.find((e) => e.id === newTemplateEntityId)!, gridPreset)}{" "}
+                        You can change any of it in the designer.
+                      </p>
+                    )}
                   </div>
                 )}
                 <div
@@ -998,7 +961,7 @@ export function ExportTemplatesManager() {
                   }}
                 >
                   <FileSpreadsheet size={16} />
-                  <span>Generate Executive Template for {entities[0]?.label || entities[0]?.name}</span>
+                  <span>Generate a Summary Report for {entities[0]?.label || entities[0]?.name}</span>
                 </button>
               ) : (
                 <p style={{ fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>

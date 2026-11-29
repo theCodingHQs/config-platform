@@ -6,6 +6,7 @@ import {
   type GridRegionDefinition,
   type GridDatasetDefinition,
   type GridConditionalFormatRule,
+  type GridCellStyle,
   GRID_LIMITS,
   evaluateExpression,
   migrateGridTemplateToV2,
@@ -93,6 +94,12 @@ export function rewriteFormulaCoordinates(
   );
 
   return rewritten;
+}
+
+/** A repeating row's style with alternate rows shaded, so long tables stay readable */
+function zebraStyle(style: GridCellStyle | undefined, rowIndex: number): GridCellStyle | undefined {
+  if (!style) return undefined;
+  return { ...style, fill: { fgColor: rowIndex % 2 === 1 ? '#F8FAFC' : '#FFFFFF' } };
 }
 
 /**
@@ -435,37 +442,27 @@ export class GridHydrator {
               }
             }
 
-            // Zebra styling alternate fill if enabled in format row
-            let cellStyle = formatDef.style ? { ...formatDef.style } : undefined;
-            if (cellStyle && i % 2 === 1) {
-              cellStyle = {
-                ...cellStyle,
-                fill: { fgColor: '#F8FAFC' },
-              };
-            } else if (cellStyle && i % 2 === 0) {
-              cellStyle = {
-                ...cellStyle,
-                fill: { fgColor: '#FFFFFF' },
-              };
-            }
-
             hydratedCells[`${targetRow}:${c}`] = {
               value: val,
               numFmt: formatDef.numFmt,
-              style: cellStyle,
+              style: zebraStyle(formatDef.style, i),
             };
           }
 
-          // Per-row formulas in the template row (outside bound columns) repeat on each record row
-          if (record) {
-            for (const [cStr, formatDef] of Object.entries(formatRowCells)) {
-              const c = parseInt(cStr, 10);
-              if (!formatDef.formula || boundCols.has(c)) continue;
+          // The template row's other cells repeat on each row: its formulas (on record rows), and
+          // the look of the rest (boxes, checkbox cells), which was lost after the first row
+          for (const [cStr, formatDef] of Object.entries(formatRowCells)) {
+            const c = parseInt(cStr, 10);
+            if (boundCols.has(c)) continue;
+            if (formatDef.formula && record) {
               hydratedCells[`${targetRow}:${c}`] = {
                 ...formatDef,
                 value: undefined,
+                style: zebraStyle(formatDef.style, i),
                 formula: rewriteRowRelativeFormula(formatDef.formula, regionStartRow1, targetRow + 1),
               };
+            } else if (formatDef.style || formatDef.numFmt) {
+              hydratedCells[`${targetRow}:${c}`] = { numFmt: formatDef.numFmt, style: zebraStyle(formatDef.style, i) };
             }
           }
         }

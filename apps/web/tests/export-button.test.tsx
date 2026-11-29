@@ -105,6 +105,55 @@ describe('ExportButton Component & Builder Integration', () => {
     });
   });
 
+  it('asks for an optional From/To period before downloading; left blank, it downloads every date', async () => {
+    const mockCreateToken = vi.spyOn(apiClient, 'createExportDownloadToken').mockResolvedValue({ token: 'tok_p', expiresIn: 60, downloadUrl: '/api/exports/tok_p' });
+    vi.spyOn(apiClient, 'fetchEntityPermissions').mockResolvedValue([
+      { role: 'editor', canRead: true, canCreate: true, canUpdate: true, canDelete: true, canExport: true },
+    ]);
+    vi.spyOn(apiClient, 'getExportTemplate').mockResolvedValue({
+      id: 'et_summary',
+      name: 'Job summary',
+      entityId: 'e_jobs',
+      draft: {
+        kind: 'grid',
+        version: 1,
+        schemaVersion: 3,
+        parameters: [
+          { id: 'p_from', name: 'from', label: 'From', type: 'date', required: false },
+          { id: 'p_to', name: 'to', label: 'To', type: 'date', required: false },
+        ],
+        datasets: [],
+        sheets: [],
+        filenameExpression: '',
+        pdf: { mode: 'table' },
+      } as any,
+      published: null,
+      version: 1,
+      createdAt: '2026-11-01',
+      updatedAt: '2026-11-01',
+    });
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthContext.Provider value={createAuthContextValue('editor')}>
+          <PageRuntimeProvider tenantId="t_test">
+            <ExportButtonComponent label="Download summary" template="et_summary" format="xlsx" />
+          </PageRuntimeProvider>
+        </AuthContext.Provider>
+      </QueryClientProvider>
+    );
+    fireEvent.click(await screen.findByText('Download summary'));
+
+    // Optional parameters are asked for too (only required ones used to be), marked optional
+    const dialog = await screen.findByTestId('export-param-dialog');
+    expect(dialog).toHaveTextContent('Leave an optional one blank for no limit');
+    expect(dialog).toHaveTextContent('(optional)');
+    expect(mockCreateToken).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('param-dialog-download-btn'));
+    await waitFor(() => expect(mockCreateToken).toHaveBeenCalledWith(expect.objectContaining({ templateId: 'et_summary' })));
+  });
+
   it('hides button when user role lacks canExport permission', async () => {
     vi.spyOn(apiClient, 'fetchEntityPermissions').mockResolvedValue([
       {

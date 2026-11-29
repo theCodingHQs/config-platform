@@ -88,3 +88,17 @@ describe('conditional formats between templates and the designer', () => {
     ]);
   });
 });
+
+describe('wrapped text in the designer', () => {
+  it('wraps with Univer’s WRAP strategy (3) and saves it back as wrapped; overflow (1) is not wrapping', () => {
+    const template = {
+      kind: 'grid' as const, version: 1, schemaVersion: 2, parameters: [], datasets: [], filenameExpression: '', pdf: { mode: 'table' as const },
+      sheets: [{ id: 's', name: 'S', order: 0, merges: [], regions: [], conditionalFormats: [], cells: { '0:0': { value: 'Share of Downtime (hours)', style: { alignment: { wrapText: true } } } } }],
+    };
+    const snapshot = gridTemplateToUniver(template);
+    expect(snapshot.sheets.s.cellData[0][0].s.tb).toBe(3);
+    expect(univerToGridTemplate(snapshot).sheets[0].cells['0:0'].style?.alignment?.wrapText).toBe(true);
+    snapshot.sheets.s.cellData[0][0].s.tb = 1;
+    expect(univerToGridTemplate(snapshot).sheets[0].cells['0:0'].style?.alignment?.wrapText).toBeUndefined();
+  });
+});

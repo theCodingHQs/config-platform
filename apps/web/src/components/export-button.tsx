@@ -143,14 +143,14 @@ export const ExportButtonComponent: React.FC<
     const tplDef = templateRecord?.published || templateRecord?.draft;
     const tplParams: any[] = tplDef?.parameters || [];
 
-    // Check if any required parameter is unset
-    const unsetRequired = tplParams.filter((p) => {
-      if (!p.required) return false;
+    // Any parameter the page didn't fill is asked for, optional ones too (a report's From/To
+    // period): before, only required ones were, so an optional period could never be chosen
+    const unset = tplParams.filter((p) => {
       const v = parsedParams[p.name] ?? parsedParams[p.id];
       return v === undefined || v === null || v === '';
     });
 
-    if (unsetRequired.length > 0) {
+    if (unset.length > 0) {
       // Populate dialog with defaults
       const initial: Record<string, any> = { ...parsedParams };
       for (const p of tplParams) {
@@ -227,7 +227,7 @@ export const ExportButtonComponent: React.FC<
         </span>
       )}
 
-      {/* Required Parameters Modal Dialog */}
+      {/* Report parameters dialog */}
       {showParamDialog && (
         <div
           data-testid="export-param-dialog"
@@ -256,7 +256,9 @@ export const ExportButtonComponent: React.FC<
               Export Parameters
             </h3>
             <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', marginBottom: 'var(--space-3)' }}>
-              Please supply required parameters before exporting.
+              {tplParams.some((p: any) => !p.required)
+                ? 'Choose the values for this report. Leave an optional one blank for no limit (a blank From or To includes every date on that side).'
+                : 'Please supply required parameters before exporting.'}
             </p>
 
             <form onSubmit={handleDialogSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -268,7 +270,8 @@ export const ExportButtonComponent: React.FC<
                 return (
                   <div key={p.id || p.name} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                     <label style={{ fontSize: 'var(--font-size-xs)', fontWeight: 500 }}>
-                      {p.label || p.name} {p.required && <span style={{ color: 'var(--danger)' }}>*</span>}
+                      {p.label || p.name}{' '}
+                      {p.required ? <span style={{ color: 'var(--danger)' }}>*</span> : <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span>}
                     </label>
 
                     {p.type === 'boolean' ? (

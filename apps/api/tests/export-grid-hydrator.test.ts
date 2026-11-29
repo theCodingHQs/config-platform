@@ -12,7 +12,7 @@ import {
 } from '../src/records/export/grid-hydrator.js';
 import { tenantLimitsService, PLAN_LIMITS } from '../src/limits/tenant-limits.js';
 import { permissionService } from '../src/permissions/permission-service.js';
-import type { GridExportTemplateDefinition } from '@config-platform/schema';
+import { buildGridStarterTemplate, type GridExportTemplateDefinition } from '@config-platform/schema';
 
 describe('Phase 2B: Grid Export Hydrator & Repeating Regions Engine', () => {
   let tenantId: string;
@@ -154,6 +154,55 @@ describe('Phase 2B: Grid Export Hydrator & Repeating Regions Engine', () => {
       expect.objectContaining({ ref: 'B3:B42', expression: { formula: 'AND(B3<>"",COUNTIF($B$3:$B$42,B3)>1)' } }),
       expect.objectContaining({ ref: 'B43', expression: { formula: 'B43>B2' } }),
     ]);
+  });
+
+  it('the starter layouts fill from real records: tables grow, formulas follow, checkboxes and styles repeat', async () => {
+    // Every real entity table has created_at (the starters date records by it when there's no date field)
+    const tenantSchema = defaultStorageAdapter.getTenantSchemaName(tenantId);
+    const table = (await pool.query(`SELECT physical_table_name FROM public.entity_def WHERE id = $1`, [entityId])).rows[0].physical_table_name;
+    await pool.query(`ALTER TABLE "${tenantSchema}"."${table}" ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
+    const entity = {
+      id: entityId,
+      name: 'employee',
+      label: 'Employee',
+      fields: [
+        { id: fFirstNameId, name: 'first_name', label: 'First Name', type: 'text' },
+        { id: fSalaryId, name: 'salary', label: 'Salary', type: 'number' },
+        { id: fBonusId, name: 'bonus', label: 'Bonus', type: 'number' },
+      ],
+    };
+    const fill = (kind: 'summary' | 'register' | 'checklist') =>
+      gridHydrator.hydrateGridDefinition(buildGridStarterTemplate(entity, kind), { tenantId, userRole: 'owner' });
+
+    // Register: 40 rows from row 8 (10 template rows, so 30 more), totals below them
+    const register = (await fill('register')).sheets[0];
+    const names = Array.from({ length: 40 }, (_, i) => register.cells[`${8 + i}:0`]?.value);
+    expect(names.filter((n) => !/^Employee \d+$/.test(String(n)))).toEqual([]);
+    expect(register.cells['4:0'].value).toBe(40);
+    // Columns: First Name, Created (the entity has no date field of its own), Salary, Bonus
+    expect(register.cells['7:1'].value).toBe('Created');
+    expect(register.cells['48:2'].formula).toBe('SUM(C9:C48)');
+    expect(register.cells['48:3'].formula).toBe('SUM(D9:D48)');
+    expect(register.conditionalFormats).toEqual([expect.objectContaining({ ref: 'C9:C48' })]);
+
+    // Summary: no group field, so one row per month; shares divide by the Records card
+    const summary = (await fill('summary')).sheets[0];
+    expect(summary.cells['4:0'].value).toBe(40);
+    expect(String(summary.cells['24:0'].value)).toMatch(/^\d{4}-\d{2}$/);
+    expect(Number(summary.cells['24:1'].value)).toBe(40);
+    expect(summary.cells['24:2'].formula).toBe('IF($A$5>0,B25/$A$5,0)');
+
+    // Checklist: one item row per employee; the boxes, their range and the day totals follow
+    const checklist = (await fill('checklist')).sheets[0];
+    expect(checklist.cells['21:0'].value).toBe('Employee 1');
+    expect(checklist.cells['60:0'].value).toBe('Employee 9'); // sorted by name: 1, 10, 11 … 9
+    expect(checklist.dataValidations).toEqual([expect.objectContaining({ ref: 'C22:AG61' })]);
+    expect(checklist.cells['60:1'].formula).toBe('SUM(C61:AG61)');
+    expect(checklist.cells['61:2'].formula).toBe('SUM(C22:C61)');
+    expect(checklist.cells['3:0'].formula).toBe('COUNTA(A22:A61)');
+    // The day boxes keep their look on every row, not only the first (alternate rows shaded)
+    expect(checklist.cells['60:5'].style?.font?.color).toBe('#10B981');
+    expect(checklist.cells['60:5'].style?.fill?.fgColor).toBe('#F8FAFC');
   });
 
   it('shifts a reference at the end of a formula, including bare references (regression)', () => {

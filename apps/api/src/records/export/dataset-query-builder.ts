@@ -19,8 +19,21 @@ import type { TenantRole } from '../../auth/auth-types.js';
 /** Postgres type OIDs node-postgres returns as strings: INT8 (bigint, COUNT) and NUMERIC. */
 const PG_STRING_NUMBER_TYPES = new Set([20, 1700]);
 
+/** How each time bucket reads in a report; a week is shown by the date it starts (Monday) */
+const BUCKET_LABEL_FORMATS: Record<string, string> = {
+  hour: 'YYYY-MM-DD HH24:00',
+  day: 'YYYY-MM-DD',
+  week: 'YYYY-MM-DD',
+  month: 'YYYY-MM',
+  year: 'YYYY',
+};
+
 /** "is empty" and "is not empty" compare with nothing */
 const needsFilterValue = (operator: string | undefined) => operator !== 'is_null' && operator !== 'not_null';
+
+/** Comparisons of a date and time with a calendar day that are made by whole days */
+const DAY_FILTER_OPERATORS = new Set(['eq', 'gt', 'gte', 'lt', 'lte', 'between']);
+const isCalendarDay = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 /** A value to compare with: a range or list needs at least one filled-in item */
 function hasFilterValue(val: unknown): boolean {
@@ -517,6 +530,29 @@ export class DatasetQueryBuilder {
 
       const colExpr = `${res.tableAlias}."${res.physicalColumn}"`;
 
+      // A date and time compared with a calendar day ("To 2026-11-26") means whole days in the
+      // workspace's time zone: compared as they are, "to the 26th" would stop at midnight UTC
+      // before it and leave the 26th out.
+      const fieldConfig = (res.fieldDef as { config?: { includeTime?: boolean } } | undefined)?.config;
+      const holdsTime = res.isSystem ? /^(created_at|updated_at)$/.test(res.physicalColumn) : res.fieldDef?.type === 'date' && Boolean(fieldConfig?.includeTime);
+      const days = filter.operator === 'between' ? (Array.isArray(val) ? val : [(val as any)?.start, (val as any)?.end]) : [val];
+      if (holdsTime && DAY_FILTER_OPERATORS.has(filter.operator) && days.every((d) => !hasFilterValue(d) || isCalendarDay(d))) {
+        const boundary = (day: unknown, next: boolean) => {
+          params.push(day, effectiveTimezone);
+          const dayParam = `$${paramIndex++}`;
+          const tzParam = `$${paramIndex++}`;
+          return `((${dayParam}::date${next ? ' + 1' : ''})::timestamp AT TIME ZONE ${tzParam})`;
+        };
+        const [from, to] = days;
+        const op = filter.operator;
+        if (op === 'eq' || op === 'gte' || (op === 'between' && hasFilterValue(from))) whereConditions.push(`${colExpr} >= ${boundary(from, false)}`);
+        if (op === 'eq' || op === 'lte') whereConditions.push(`${colExpr} < ${boundary(from, true)}`);
+        if (op === 'between' && hasFilterValue(to)) whereConditions.push(`${colExpr} < ${boundary(to, true)}`);
+        if (op === 'gt') whereConditions.push(`${colExpr} >= ${boundary(from, true)}`);
+        if (op === 'lt') whereConditions.push(`${colExpr} < ${boundary(from, false)}`);
+        continue;
+      }
+
       switch (filter.operator) {
         case 'eq':
           whereConditions.push(`${colExpr} = $${paramIndex++}`);
@@ -609,15 +645,21 @@ export class DatasetQueryBuilder {
         const alias = `g_${gIdx}_${res.physicalColumn}`;
 
         if (gb.dateBucket) {
-          // Time bucketing with timezone
-          const allowedBuckets = ['hour', 'day', 'week', 'month', 'year'];
-          const bucket = allowedBuckets.includes(gb.dateBucket) ? gb.dateBucket : 'day';
-          const tzPlaceholder = `$${paramIndex++}`;
-          params.push(effectiveTimezone);
-
-          const dateTruncExpr = `(date_trunc('${bucket}', (${colExpr} AT TIME ZONE ${tzPlaceholder})) AT TIME ZONE ${tzPlaceholder})::text`;
-          selectItemsSql.push(`${dateTruncExpr} AS "${alias}"`);
-          groupBySqlItems.push(dateTruncExpr);
+          const bucket = gb.dateBucket in BUCKET_LABEL_FORMATS ? gb.dateBucket : 'day';
+          // A date-only field is already a day in the workspace's calendar; a date and time (and
+          // Created/Updated) is moved into the workspace's time zone first
+          const fieldConfig = (res.fieldDef as { config?: { includeTime?: boolean } } | undefined)?.config;
+          const isDateOnly = res.fieldDef?.type === 'date' && !fieldConfig?.includeTime;
+          let local = `${colExpr}::timestamp`;
+          if (!isDateOnly) {
+            local = `(${colExpr} AT TIME ZONE $${paramIndex++})`;
+            params.push(effectiveTimezone);
+          }
+          // A readable label that still sorts in date order: "2026-11-26", "2026-11", "2026"…
+          // (it was a UTC timestamp such as "2026-09-30 18:30:00+00")
+          const bucketLabel = `to_char(date_trunc('${bucket}', ${local}), '${BUCKET_LABEL_FORMATS[bucket]}')`;
+          selectItemsSql.push(`${bucketLabel} AS "${alias}"`);
+          groupBySqlItems.push(bucketLabel);
         } else {
           selectItemsSql.push(`${colExpr} AS "${alias}"`);
           groupBySqlItems.push(colExpr);

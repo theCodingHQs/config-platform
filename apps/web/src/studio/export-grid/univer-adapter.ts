@@ -18,6 +18,9 @@ const DEFAULT_GRID_BORDER_COLOR = ["#", "CBD5E1"].join("");
 const REGION_BINDING_FILL = ["#", "F1F5F9"].join("");
 const REGION_BODY_FILL = ["#", "F8FAFC"].join("");
 
+/** Univer's WrapStrategy.WRAP */
+const UNIVER_WRAP = 3;
+
 /** Univer's CellValueType.NUMBER */
 const UNIVER_NUMBER_CELL = 2;
 
@@ -174,7 +177,8 @@ export function gridTemplateToUniver(
         else if (s?.alignment?.vertical === "bottom") uStyle.vt = 3;
         else if (s?.alignment?.vertical === "middle") uStyle.vt = 2;
 
-        if (s?.alignment?.wrapText) uStyle.tb = 1;
+        // Univer's WrapStrategy: 3 wraps (1 is overflow into the next cell, which never wrapped)
+        if (s?.alignment?.wrapText) uStyle.tb = UNIVER_WRAP;
 
         if (s?.border) {
           uStyle.bd = {};
@@ -494,7 +498,7 @@ export function univerToGridTemplate(
                 else if (s.vt === 3) alignment.vertical = "bottom";
                 else if (s.vt === 2) alignment.vertical = "middle";
 
-                if (s.tb === 1) alignment.wrapText = true;
+                if (s.tb === UNIVER_WRAP) alignment.wrapText = true;
 
                 if (Object.keys(alignment).length > 0)
                   style.alignment = alignment;

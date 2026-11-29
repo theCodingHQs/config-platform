@@ -116,7 +116,7 @@ describe('Phase 2C: Datasets for Grid Templates Backend Suite', () => {
     await pool.query(
       `INSERT INTO public.field_def (id, tenant_id, entity_id, name, label, type, physical_column_name, config)
        VALUES 
-       ($1, $2, $3, 'timestamp', 'Timestamp', 'date', 'c_timestamp', '{}'::jsonb),
+       ($1, $2, $3, 'timestamp', 'Timestamp', 'date', 'c_timestamp', '{"includeTime": true}'::jsonb),
        ($4, $2, $3, 'machine', 'Machine Ref', 'reference', 'c_machine_id', jsonb_build_object('targetEntityId', $5::text)),
        ($6, $2, $3, 'units', 'Units', 'number', 'c_units', '{}'::jsonb),
        ($7, $2, $3, 'price', 'Price', 'number', 'c_price', '{}'::jsonb),
@@ -392,6 +392,8 @@ describe('Phase 2C: Datasets for Grid Templates Backend Suite', () => {
     expect(resultKolkata.rows.length).toBe(1);
     expect(Number(resultKolkata.rows[0].day_units)).toBe(75);
     expect(Number(resultKolkata.rows[0].day_count)).toBe(4);
+    // The group reads as the local day (it was a UTC timestamp, "2026-10-10 18:30:00+00")
+    expect(resultKolkata.rows[0].timestamp).toBe('2026-10-11');
 
     // Now override with export parameter: timezone = 'UTC'
     const ctxUtc = {
@@ -404,6 +406,34 @@ describe('Phase 2C: Datasets for Grid Templates Backend Suite', () => {
     const sorted = resultUtc.rows.sort((a, b) => Number(a.day_units) - Number(b.day_units));
     expect(Number(sorted[0].day_units)).toBe(10);
     expect(Number(sorted[1].day_units)).toBe(65);
+    expect(sorted.map((r) => r.timestamp)).toEqual(['2026-10-10', '2026-10-11']);
+
+    // Months, weeks (by their Monday) and years read the same way, in date order
+    const by = async (dateBucket: 'week' | 'month' | 'year') =>
+      (await datasetQueryBuilder.executeDatasetQuery({ ...dataset, groupBy: [{ fieldPath: 'timestamp', dateBucket }] }, ctx)).rows.map((r) => r.timestamp);
+    expect(await by('month')).toEqual(['2026-10']);
+    expect(await by('week')).toEqual(['2026-10-05']);
+    expect(await by('year')).toEqual(['2026']);
+  });
+
+  it('4a. a From/To day on a date and time means whole days in the workspace time zone', async () => {
+    // log_1 is 2026-10-10 23:30 UTC, which is 2026-10-11 05:00 in Kolkata; the others are later on the 11th
+    const logs = (filters: GridDatasetDefinition['filters'], exportParams: Record<string, unknown> = {}) =>
+      datasetQueryBuilder.executeDatasetQuery(
+        { id: 'ds_days', name: 'Days', source: { baseEntityId: logEntityId, joins: [] }, fields: [{ id: 'f1', name: 'units', fieldPath: 'units' }], filters, sort: [], groupBy: [], aggregates: [], having: [] },
+        { ...getContext(), exportParams },
+      );
+    const count = async (...args: Parameters<typeof logs>) => (await logs(...args)).rows.length;
+
+    // "To the 11th" includes all of the 11th (compared as is, it stopped at its first midnight)
+    expect(await count([{ fieldPath: 'timestamp', operator: 'lte', value: '2026-10-11' }])).toBe(4);
+    expect(await count([{ fieldPath: 'timestamp', operator: 'lte', value: '2026-10-10' }])).toBe(0);
+    expect(await count([{ fieldPath: 'timestamp', operator: 'eq', value: '2026-10-11' }])).toBe(4);
+    expect(await count([{ fieldPath: 'timestamp', operator: 'between', value: ['2026-10-11', '2026-10-11'] }])).toBe(4);
+    expect(await count([{ fieldPath: 'timestamp', operator: 'gt', value: '2026-10-10' }])).toBe(4);
+    // The same day in UTC: log_1 belongs to the 10th
+    expect(await count([{ fieldPath: 'timestamp', operator: 'lte', value: '2026-10-10' }], { timezone: 'UTC' })).toBe(1);
+    expect(await count([{ fieldPath: 'timestamp', operator: 'gte', value: '2026-10-11' }], { timezone: 'UTC' })).toBe(3);
   });
 
   // 4b. Sorting by a date-bucketed group column orders the buckets (chart time series)

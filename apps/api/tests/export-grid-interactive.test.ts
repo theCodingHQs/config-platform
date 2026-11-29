@@ -287,48 +287,50 @@ describe('Interactive grid templates: checkbox cells and native Excel charts', (
     expect(wb.getWorksheet("Ops' Q1")!.getImages()).toHaveLength(1);
   });
 
-  it('entity starter templates include grouped-dataset charts that do not stretch with the region', () => {
+  it('starter layouts chart above their table, so a growing table never stretches a chart', () => {
     const entity = {
       id: 'ent_orders',
       name: 'orders',
       label: 'Orders',
       fields: [
-        { id: 'f1', name: 'status', type: 'text' },
-        { id: 'f2', name: 'owner', type: 'text' },
-        { id: 'f3', name: 'amount', type: 'currency' },
+        { id: 'f1', name: 'status', type: 'select' },
+        { id: 'f2', name: 'reference', type: 'text' },
+        { id: 'f3', name: 'amount', type: 'number' },
         { id: 'f4', name: 'order_date', type: 'date' },
       ],
     };
-
-    for (const starter of GRID_STARTER_TEMPLATES.filter((s) => s.category === 'data')) {
+    for (const starter of GRID_STARTER_TEMPLATES) {
       const template = buildGridStarterTemplate(entity, starter.id);
       expect(GridExportTemplateDefinitionSchema.safeParse(template).success).toBe(true);
-      expect(template.charts!.length).toBe(2);
-
       const region = template.sheets[0].regions[0];
-      for (const chart of template.charts!) {
-        expect(chart.source.kind).toBe('dataset');
+      for (const chart of template.charts || []) {
+        expect(chart.anchor.endRow).toBeLessThan(region.startRow);
         if (chart.source.kind !== 'dataset') continue;
-        const ds = template.datasets.find((d) => d.id === chart.source.datasetId)!;
-        expect(ds.groupBy).toHaveLength(1);
-        expect(chart.source.category).toBe(ds.groupBy[0].fieldPath);
-        // Anchors start above or below the repeating region, never inside it
-        const inside = chart.anchor.startRow >= region.startRow && chart.anchor.startRow <= region.endRow;
-        expect(inside).toBe(false);
+        const source = chart.source;
+        const ds = template.datasets.find((d) => d.id === source.datasetId)!;
+        expect(source.category).toBe(ds.groupBy[0].fieldPath);
       }
     }
-
-    const ops = buildGridStarterTemplate(entity, 'operations');
-    expect(ops.charts![0].type).toBe('donut');
-    expect(ops.charts![0].title).toBe('Records by status');
-    const fin = buildGridStarterTemplate(entity, 'financial');
-    expect(fin.charts![0].title).toBe('Total amount per month');
-    const finDs = fin.datasets.find((d) => d.id === 'ds_chart_1')!;
-    expect(finDs.sort).toEqual([{ fieldPath: 'order_date', direction: 'asc' }]);
+    const summary = buildGridStarterTemplate(entity, 'summary');
+    expect(summary.charts!.map((c) => c.title)).toEqual(['Records by status (top 10)', 'Total amount per week']);
   });
 
-  it('entity with no chartable fields gets no charts', () => {
-    const template = buildGridStarterTemplate({ id: 'e', name: 'notes', fields: [{ id: 'x', name: 'body', type: 'text' }] }, 'executive');
-    expect(template.charts).toEqual([]);
+  it('every starter renders into a workbook Excel can open, with its highlights and checkboxes', async () => {
+    const entity = { id: 'ent_jobs', name: 'jobs', label: 'Jobs', fields: [{ id: 'f1', name: 'name', type: 'text' }, { id: 'f2', name: 'hours', type: 'number' }, { id: 'f3', name: 'area', type: 'select' }] };
+    for (const starter of GRID_STARTER_TEMPLATES) {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await renderGridTemplateToXlsxBuffer(buildGridStarterTemplate(entity, starter.id)));
+      const ws = wb.worksheets[0];
+      const kinds = ((ws as any).conditionalFormattings as Array<{ rules: Array<{ type: string }> }>).flatMap((cf) => cf.rules.map((r) => r.type));
+      if (starter.id === 'checklist') {
+        expect(kinds).toEqual(['colorScale', 'dataBar']);
+        expect(ws.getCell('C22').numFmt).toBe(CHECKBOX_NUM_FMT);
+        expect(ws.getCell('C22').value).toBe(0);
+        // The target to type sits in C4; the completion card divides by it
+        expect(ws.getCell('C4').value).toBe(22);
+      } else {
+        expect(kinds).toContain('dataBar');
+      }
+    }
   });
 });
