@@ -66,6 +66,7 @@ import { datasetFieldOptions } from './export-grid/dataset-field-options';
 import { FileNameSetting } from './export-grid/FileNameSetting';
 import { datasetRowKeys } from './export-grid/dataset-keys';
 import { loadDatasetChartData } from './export-grid/dataset-chart-data';
+import { useLeaveGuard } from '../components/use-leave-guard';
 import { DatasetGroupingEditor } from './export-grid/DatasetGroupingEditor';
 import { GroupedRowFields } from './export-grid/GroupedRowFields';
 import { ChartOverlayCanvas, GridChartFloatDomCard, createChartDataStore } from './export-grid/ChartOverlayCanvas';
@@ -371,6 +372,8 @@ export function GridTemplateDesigner() {
   }, []);
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // Closing the tab, a sidebar link or Back ask before unsaved work is lost
+  const confirmLeave = useLeaveGuard(hasUnsavedChanges);
   const [unsupportedWarnings, setUnsupportedWarnings] = useState<string[]>([]);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const notificationTimerRef = useRef<number | null>(null);
@@ -730,8 +733,13 @@ export function GridTemplateDesigner() {
           if (cmdInfo.type === CommandType.MUTATION) {
             // onlyLocal mutations are derived state Univer never persists (e.g. formula results from
             // the load-time recalculation); they still feed live charts but aren't user edits.
-            // Edits in preview (e.g. ticking boxes on live data) are scratch changes, not template edits
-            if (!execOptions?.onlyLocal && viewModeRef.current === 'design') setHasUnsavedChanges(true);
+            // Edits in preview (e.g. ticking boxes on live data) are scratch changes, not template edits.
+            // Only changes to the workbook count: Univer also sets up its own cell-editor document
+            // (doc.mutation.rich-text-editing) as a template opens, which marked every template
+            // "Unsaved Changes" before anyone touched it.
+            const unitId = cmdInfo.params?.unitId;
+            const onWorkbook = !unitId || unitId === workbookRef.current?.getUnitId?.();
+            if (!execOptions?.onlyLocal && onWorkbook && viewModeRef.current === 'design') setHasUnsavedChanges(true);
             scheduleLiveChartRefresh();
 
             if (workbookRef.current) {
@@ -1937,8 +1945,8 @@ export function GridTemplateDesigner() {
           <button
             type="button"
             className="btn btn-ghost"
-            // Back to Export Templates, with this template still selected
-            onClick={() => navigate('/studio/export-templates', { state: { selectTemplateId: id } })}
+            // Back to Export Templates, with this template still selected (after asking, if there's unsaved work)
+            onClick={() => confirmLeave() && navigate('/studio/export-templates', { state: { selectTemplateId: id } })}
             style={{ padding: 'var(--space-1) var(--space-2)' }}
             title="Back to Templates"
           >

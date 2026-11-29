@@ -16,11 +16,15 @@ describe('grid export file names', () => {
     // Placeholders the designer used to fill in by itself are not a chosen name
     expect(evaluateGridExportFilename('"budget_report"', context)).toBe('Daily Output.xlsx');
     expect(evaluateGridExportFilename('"budget_export"', context)).toBe('Daily Output.xlsx');
+    // …and so are the names the old starter layouts filled in
+    expect(evaluateGridExportFilename('"machine_log_operations_report"', context)).toBe('Daily Output.xlsx');
+    expect(evaluateGridExportFilename('"orders_executive_report"', context)).toBe('Daily Output.xlsx');
+    expect(evaluateGridExportFilename('"production_target_tracker"', context)).toBe('Daily Output.xlsx');
   });
 
   it('uses plain text as typed, and reads the quoted form older templates kept', () => {
     expect(evaluateGridExportFilename('Shift summary', context)).toBe('Shift summary.xlsx');
-    expect(evaluateGridExportFilename('"production_target_tracker"', context)).toBe('production_target_tracker.xlsx');
+    expect(evaluateGridExportFilename('"daily_output_sheet"', context)).toBe('daily_output_sheet.xlsx');
     expect(evaluateGridExportFilename('report.xlsx', context)).toBe('report.xlsx');
   });
 

@@ -1,13 +1,11 @@
 /**
  * A grid template's download name. The setting is plain text with optional placeholders —
  * "Daily output {{ date }}", "{{ template.name }} {{ params.line }}" — and left empty the file is
- * named after the template. Older templates kept a quoted literal ("production_target_tracker").
+ * named after the template. Older templates kept a quoted literal, and names the old starter
+ * layouts filled in by themselves count as not set (see gridFileNameText).
  */
-import { evaluatePropValue } from '@config-platform/schema';
+import { evaluatePropValue, gridFileNameText } from '@config-platform/schema';
 import { sanitizeFilename } from './export-sanitizer.js';
-
-/** Names the designer filled in by itself before it had a file name setting: not chosen by anyone */
-const PLACEHOLDER_NAMES = new Set(['budget_report', 'budget_export']);
 
 export interface GridFilenameContext {
   templateName?: string;
@@ -20,10 +18,8 @@ export interface GridFilenameContext {
 
 export function evaluateGridExportFilename(setting: string | undefined | null, context: GridFilenameContext): string {
   const fallback = context.templateName?.trim() || 'grid_export';
-  let text = (setting ?? '').trim();
-  const quoted = /^"(.*)"$/s.exec(text);
-  if (quoted) text = quoted[1].replace(/""/g, '"').trim();
-  if (!text || PLACEHOLDER_NAMES.has(text)) return sanitizeFilename(fallback, 'grid_export', 'xlsx');
+  const text = gridFileNameText(setting).trim();
+  if (!text) return sanitizeFilename(fallback, 'grid_export', 'xlsx');
   if (!text.includes('{{')) return sanitizeFilename(text, fallback, 'xlsx');
 
   const now = context.now ?? new Date();

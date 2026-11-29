@@ -23,6 +23,7 @@ import { alignMoves, type AlignMode } from "./align";
 import { useExpressionSuggestions, useLiveTags } from "./use-expression-suggestions";
 import { SuggestionsProvider } from "../../components/expression-input/suggestions-context";
 import { useVisualEditor } from "./editor-state";
+import { useLeaveGuard } from "../../components/use-leave-guard";
 import { EditorCanvas } from "./EditorCanvas";
 import { ShapePalette } from "./ShapePalette";
 import { Inspector } from "./Inspector";
@@ -209,12 +210,8 @@ export function VisualEditor({ visual }: { visual: Visual }) {
     tool: setTool,
   });
 
-  useEffect(() => {
-    if (!state.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [state.dirty]);
+  // Closing the tab or following a link (sidebar, top navigation) asks before unsaved work is lost
+  useLeaveGuard(state.dirty);
 
   const zoomBy = (dir: 1 | -1) => setZoom(dir > 0 ? (ZOOMS.find((z) => z > zoom + 0.001) ?? ZOOMS[ZOOMS.length - 1]) : ([...ZOOMS].reverse().find((z) => z < zoom - 0.001) ?? ZOOMS[0]));
   const iconBtn = { padding: "var(--space-1) var(--space-2)" } as const;

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { SESSION_COOKIE } from '../src/auth/auth-service.js';
 import { buildServer } from '../src/server.js';
-import { pool, directPool, assertDestructiveTestDbResetAllowed, DEFAULT_TEST_DATABASE_URL } from '../src/db/pool.js';
+import { pool, directPool, assertDestructiveTestDbResetAllowed, resolveTestDatabaseUrl } from '../src/db/pool.js';
 import { initializeMetadataCatalog } from '../src/db/catalog-init.js';
 import { bootstrapOwner } from '../src/scripts/bootstrap-owner.js';
 import type { FastifyInstance } from 'fastify';
@@ -11,7 +11,7 @@ describe('Catalog Auto-Init & Bootstrap Protection Tests', () => {
 
   beforeAll(async () => {
     // Ensure safety guard verifies test database before destructive reset
-    const testDbUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
+    const testDbUrl = resolveTestDatabaseUrl();
     assertDestructiveTestDbResetAllowed(testDbUrl);
 
     // Completely reset the public schema to ensure an empty database state

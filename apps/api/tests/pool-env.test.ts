@@ -8,6 +8,7 @@ import {
   stripPoolerFromUrl,
   parseDbConnection,
   DEFAULT_TEST_DATABASE_URL,
+  resolveTestDatabaseUrl,
 } from '../src/db/pool.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -51,6 +52,21 @@ describe('Database Pool Environment Validation', () => {
       const testUrl = 'postgres://postgres:postgres@localhost:5432/config_platform_test';
       expect(() => assertTestDatabaseSafety(testUrl, undefined)).not.toThrow();
       expect(() => assertTestDatabaseSafety(testUrl, '')).not.toThrow();
+    });
+  });
+
+  describe('resolveTestDatabaseUrl: the tests get their own database without a setting', () => {
+    it('uses the main database server and login with "_test" added, when that server is this machine', () => {
+      expect(resolveTestDatabaseUrl({ DATABASE_URL: 'postgresql://app:secret@localhost:5432/myapp' } as any)).toBe('postgresql://app:secret@localhost:5432/myapp_test');
+      expect(resolveTestDatabaseUrl({ DATABASE_URL: 'postgresql://app:secret@127.0.0.1:6543/plant?sslmode=disable' } as any)).toBe('postgresql://app:secret@127.0.0.1:6543/plant_test?sslmode=disable');
+    });
+
+    it('prefers TEST_DATABASE_URL, and never derives one on a remote server (the tests wipe their database)', () => {
+      expect(resolveTestDatabaseUrl({ TEST_DATABASE_URL: 'postgresql://t@localhost/other_test', DATABASE_URL: 'postgresql://a@localhost/myapp' } as any)).toBe('postgresql://t@localhost/other_test');
+      expect(resolveTestDatabaseUrl({ DATABASE_URL: 'postgresql://a:b@ep-x.eu.aws.neon.tech/main' } as any)).toBe(DEFAULT_TEST_DATABASE_URL);
+      expect(resolveTestDatabaseUrl({} as any)).toBe(DEFAULT_TEST_DATABASE_URL);
+      // A main database already named *_test isn't reused as the tests' one
+      expect(resolveTestDatabaseUrl({ DATABASE_URL: 'postgresql://a@localhost/demo_test' } as any)).toBe(DEFAULT_TEST_DATABASE_URL);
     });
   });
 
@@ -152,7 +168,7 @@ describe('Database Pool Environment Validation', () => {
   });
 
   describe('Runtime Startup Behavior in Test Mode', () => {
-    it('defaults TEST_DATABASE_URL to local postgres if unset and allows startup when DATABASE_URL is different', () => {
+    it('without TEST_DATABASE_URL, uses the local main database name + "_test" and allows startup', () => {
       const testCode = `
         (async () => {
           process.env.NODE_ENV = 'test';
@@ -160,9 +176,9 @@ describe('Database Pool Environment Validation', () => {
           delete process.env.TEST_DATABASE_URL_DIRECT;
           process.env.DATABASE_URL = 'postgres://postgres:postgres@localhost:5432/config_platform_dev';
           try {
-            const { getDirectDatabaseUrl, pool, DEFAULT_TEST_DATABASE_URL } = await import('./src/db/pool.ts');
-            if (getDirectDatabaseUrl() !== DEFAULT_TEST_DATABASE_URL) {
-              throw new Error('Expected default test database url');
+            const { getDirectDatabaseUrl } = await import('./src/db/pool.ts');
+            if (!getDirectDatabaseUrl().endsWith('localhost:5432/config_platform_dev_test')) {
+              throw new Error('Expected the derived test database url, got ' + getDirectDatabaseUrl());
             }
             console.log('SUCCESS_DEFAULT_URL');
             process.exit(0);

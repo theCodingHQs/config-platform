@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
-import type { GridParameterDefinition } from "@config-platform/schema";
+import { gridFileNameText, type GridParameterDefinition } from "@config-platform/schema";
 
 interface Props {
   value: string | undefined;
@@ -14,17 +14,8 @@ interface Props {
   onChange: (value: string) => void;
 }
 
-/** Names the designer used to fill in by itself; the export treats them as "not set" */
-const PLACEHOLDER_NAMES = new Set(["budget_report", "budget_export"]);
-
-/** The setting as a person reads it: older templates kept a quoted literal ("daily_report") */
-export function fileNameText(value: string | undefined): string {
-  // Not trimmed: it is the input's value, and a space typed at the end must stay
-  const raw = value ?? "";
-  const quoted = /^\s*"(.*)"\s*$/s.exec(raw);
-  const text = quoted ? quoted[1].replace(/""/g, '"') : raw;
-  return PLACEHOLDER_NAMES.has(text.trim()) ? "" : text;
-}
+/** The setting as a person reads it: unquoted, and empty when an old starter filled it in */
+export const fileNameText = (value: string | undefined): string => gridFileNameText(value);
 
 /** What the file will be called, with today's date and parameter names standing in for their values */
 export function previewFileName(text: string, templateName: string, entityLabel = "", now = new Date()): string {

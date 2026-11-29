@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { pool, directPool, assertDestructiveTestDbResetAllowed, DEFAULT_TEST_DATABASE_URL } from '../src/db/pool.js';
+import { pool, directPool, assertDestructiveTestDbResetAllowed, resolveTestDatabaseUrl } from '../src/db/pool.js';
 import { initializeMetadataCatalog } from '../src/db/catalog-init.js';
 import { bootstrapOwner } from '../src/scripts/bootstrap-owner.js';
 import { addUser } from '../src/scripts/add-user.js';
@@ -12,7 +12,7 @@ describe('pnpm user:add Script & User Provisioning', () => {
 
   beforeAll(async () => {
     try {
-      const testDbUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
+      const testDbUrl = resolveTestDatabaseUrl();
       assertDestructiveTestDbResetAllowed(testDbUrl);
       await directPool.query(`
         DROP SCHEMA public CASCADE;

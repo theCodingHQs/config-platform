@@ -1175,7 +1175,6 @@ export interface ExecutiveReportEntityInput {
  */
 export function buildExecutiveReportTemplate(entity: ExecutiveReportEntityInput): GridExportTemplateDefinition {
   const entityLabel = entity.label || entity.name || 'Entity';
-  const entityName = entity.name || 'entity';
   const rawFields = (entity.columns || entity.fields || []).filter(Boolean);
 
   // Pick up to 8 meaningful fields, preferring non-system fields
@@ -1540,7 +1539,7 @@ export function buildExecutiveReportTemplate(entity: ExecutiveReportEntityInput)
     datasets: [dataset],
     charts: [],
     sheets: [sheet],
-    filenameExpression: `"${entityName}_executive_report"`,
+    filenameExpression: "", // named after the template
     pdf: { mode: 'table' },
   };
 }

@@ -7,7 +7,9 @@ const now = new Date('2026-11-26T08:00:00Z');
 
 describe('grid template file name', () => {
   it('reads older quoted names and treats the old automatic ones as not set', () => {
-    expect(fileNameText('"production_target_tracker"')).toBe('production_target_tracker');
+    expect(fileNameText('"daily_output_sheet"')).toBe('daily_output_sheet');
+    expect(fileNameText('"orders_audit_report"')).toBe('');
+    expect(fileNameText('"production_target_tracker"')).toBe('');
     expect(fileNameText('"budget_report"')).toBe('');
     expect(fileNameText(undefined)).toBe('');
     expect(fileNameText('Shift {{ date }}')).toBe('Shift {{ date }}');

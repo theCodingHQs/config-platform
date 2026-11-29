@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 import {
   assertTestDatabaseSafety,
   assertDestructiveTestDbResetAllowed,
-  DEFAULT_TEST_DATABASE_URL,
+  resolveTestDatabaseUrl,
   getPoolSslConfig,
   parseDbConnection,
 } from '../src/db/pool.js';
@@ -85,7 +85,7 @@ async function getTestDbClient(testDbUrl: string): Promise<pg.Client | null> {
  * 3. Takes a snapshot of existing schemas and cleans leftover tenant schemas from interrupted runs.
  */
 export async function setup() {
-  const testDbUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
+  const testDbUrl = resolveTestDatabaseUrl();
 
   // 1. Refuse to run if TEST_DATABASE_URL equals DATABASE_URL or points to the same host and database
   assertTestDatabaseSafety(testDbUrl, process.env.DATABASE_URL);
@@ -137,7 +137,7 @@ export async function teardown() {
   if (isTornDown) return;
   isTornDown = true;
 
-  const testDbUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
+  const testDbUrl = resolveTestDatabaseUrl();
 
   // 1. Guard against destructive reset on non-test or remote databases
   assertDestructiveTestDbResetAllowed(testDbUrl);

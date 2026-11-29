@@ -21,6 +21,42 @@ pg.types.setTypeParser(PG_DATE_OID, (value: string) => value);
 export const DEFAULT_TEST_DATABASE_URL =
   'postgresql://postgres:postgres@localhost:5432/config_platform_test';
 
+export const ALLOWED_TEST_DB_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '0.0.0.0',
+  'postgres',
+  'config-platform-postgres',
+  'config-platform-postgres-dev',
+  'host.docker.internal',
+]);
+
+/**
+ * The tests' own database. TEST_DATABASE_URL when set; otherwise, when the main database is on
+ * this machine, the same server and login with "_test" added to its name (the test setup creates
+ * it), so no setting is needed; otherwise the default local one. Never the main database: the
+ * tests drop and recreate everything in theirs.
+ */
+export function resolveTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const explicit = env.TEST_DATABASE_URL?.trim();
+  if (explicit) return explicit;
+  const main = env.DATABASE_URL?.trim();
+  if (main) {
+    try {
+      const url = new URL(main);
+      const db = url.pathname.replace(/^\//, '');
+      if (db && !db.endsWith('_test') && ALLOWED_TEST_DB_HOSTS.has(url.hostname.toLowerCase())) {
+        url.pathname = `/${db}_test`;
+        return url.toString();
+      }
+    } catch {
+      // Not a URL: fall back to the default
+    }
+  }
+  return DEFAULT_TEST_DATABASE_URL;
+}
+
 export interface ParsedDbConnection {
   host: string;
   port: string;
@@ -113,12 +149,12 @@ export function getPoolSslConfig(url?: string): boolean | { rejectUnauthorized: 
 const isTest = process.env.NODE_ENV === 'test';
 
 if (isTest) {
-  const testDbUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
+  const testDbUrl = resolveTestDatabaseUrl();
   assertTestDatabaseSafety(testDbUrl, process.env.DATABASE_URL);
 }
 
 const databaseUrl = isTest
-  ? process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL
+  ? resolveTestDatabaseUrl()
   : process.env.DATABASE_URL;
 
 if (!databaseUrl && !isTest) {
@@ -171,16 +207,6 @@ export const pool = survivePoolErrors('pool', new Pool({
   ...KEEP_ALIVE,
 }));
 
-export const ALLOWED_TEST_DB_HOSTS = new Set([
-  'localhost',
-  '127.0.0.1',
-  '::1',
-  '0.0.0.0',
-  'postgres',
-  'config-platform-postgres',
-  'config-platform-postgres-dev',
-  'host.docker.internal',
-]);
 
 /**
  * Validates that destructive test DB operations (dropping schemas, resetting public)
@@ -238,7 +264,7 @@ export function stripPoolerFromUrl(urlStr: string): string {
 export function getDirectDatabaseUrl(): string {
   const isTest = process.env.NODE_ENV === 'test';
   if (isTest) {
-    const testUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
+    const testUrl = resolveTestDatabaseUrl();
     return stripPoolerFromUrl(testUrl);
   }
   if (process.env.DATABASE_URL_DIRECT && process.env.DATABASE_URL_DIRECT.trim()) {
