@@ -2,7 +2,8 @@
 import React, { useMemo } from "react";
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Component, Group, Trash2 } from "lucide-react";
 import type { AlignMode } from "./align";
-import type { ExpressionScope, VisualDefinition, VisualNode } from "@config-platform/schema";
+import type { VisualDefinition, VisualNode } from "@config-platform/schema";
+import { useEditorScope } from "./use-editor-scope";
 import { specsFor } from "../../visuals/node-specs";
 import { resolveNode } from "../../visuals/resolve-props";
 import { CanvasSettings } from "./CanvasSettings";
@@ -12,7 +13,8 @@ import type { NodePatch } from "./node-tree";
 interface Props {
   definition: VisualDefinition;
   selected: VisualNode[];
-  scope: ExpressionScope | null;
+  /** A symbol's input defaults, while a symbol is edited */
+  inputs?: Record<string, unknown>;
   symbols?: ReadonlyMap<string, VisualDefinition>;
   isSymbol?: boolean;
   onPatch: (id: string, patch: NodePatch, group?: string) => void;
@@ -35,8 +37,10 @@ const ALIGN: Array<{ mode: AlignMode; label: string; Icon: typeof Group }> = [
   { mode: "spread-y", label: "Space evenly up/down", Icon: AlignVerticalSpaceAround },
 ];
 
-export function Inspector({ definition, selected, scope, symbols, isSymbol, onPatch, onCanvas, onDuplicate, onRemove, onGroup, onMakeSymbol, onAlign }: Props) {
+export function Inspector({ definition, selected, inputs: inputValues, symbols, isSymbol, onPatch, onCanvas, onDuplicate, onRemove, onGroup, onMakeSymbol, onAlign }: Props) {
   const node = selected.length === 1 ? selected[0] : null;
+  // Live values for the selected shape only (its bindings' current values)
+  const scope = useEditorScope(node, inputValues);
   const inputs = node?.kind === "symbol" && node.ref ? symbols?.get(node.ref)?.inputs : undefined;
   const specs = useMemo(() => (node ? specsFor(node, inputs) : []), [node, inputs]);
   const resolved = useMemo(() => (node ? resolveNode(node, specs, scope) : undefined), [node, specs, scope]);

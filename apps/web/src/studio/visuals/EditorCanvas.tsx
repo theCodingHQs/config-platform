@@ -3,7 +3,7 @@
  * parts can be dropped from the palette. Shapes move with live data while you edit.
  */
 import React, { useLayoutEffect, useRef, useState } from "react";
-import type { ExpressionScope, VisualDefinition } from "@config-platform/schema";
+import type { VisualDefinition } from "@config-platform/schema";
 import { VisualScene } from "../../visuals/VisualScene";
 import { SHAPE_DRAG_TYPE } from "./ShapePalette";
 import { SYMBOL_DRAG_TYPE } from "./SymbolsPalette";
@@ -16,11 +16,15 @@ import { useSelectGestures } from "./use-select-gestures";
 import { useDrawGestures } from "./use-draw-gestures";
 import { SelectionOverlay } from "./SelectionOverlay";
 import type { ToolId } from "./tools";
+import { useEditorScope } from "./use-editor-scope";
 
 interface Props {
   state: EditorState;
   dispatch: React.Dispatch<EditorAction>;
-  scope: ExpressionScope | null;
+  /** What's drawn (the drawing and its symbols): its live tags move the shapes while you edit */
+  watched: unknown;
+  /** A symbol's input defaults, while a symbol is edited */
+  inputs?: Record<string, unknown>;
   symbols?: ReadonlyMap<string, VisualDefinition>;
   zoom: number;
   tool: ToolId;
@@ -37,8 +41,9 @@ type Measured = Array<{ id: string; box: Box; locked: boolean }>;
 const same = (a: Measured, b: Measured) =>
   a.length === b.length && a.every((m, i) => m.id === b[i].id && m.locked === b[i].locked && (["x", "y", "width", "height"] as const).every((k) => Math.abs(m.box[k] - b[i].box[k]) < 0.01));
 
-export function EditorCanvas({ state, dispatch, scope, symbols, zoom, tool, onToolDone, onEditText, onDrop, svgRef: outerRef }: Props) {
+export function EditorCanvas({ state, dispatch, watched, inputs, symbols, zoom, tool, onToolDone, onEditText, onDrop, svgRef: outerRef }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const scope = useEditorScope(watched, inputs);
   const { definition } = state;
   const ctxRef = useRef<CanvasCtx>(null as unknown as CanvasCtx);
   ctxRef.current = {

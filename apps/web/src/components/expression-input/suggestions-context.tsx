@@ -6,7 +6,8 @@ import React, { createContext, useContext } from "react";
 import type { FunctionDoc, SuggestEntry } from "./suggest";
 
 export interface SuggestionSources {
-  entries: readonly SuggestEntry[];
+  /** The names, or how to get them when the list opens (values read then, not watched) */
+  entries: readonly SuggestEntry[] | (() => readonly SuggestEntry[]);
   functions: readonly FunctionDoc[];
 }
 

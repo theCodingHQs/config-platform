@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ChevronRight, FileUp, Maximize, Redo2, Save, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { sharedRef, type Visual, type VisualNode } from "@config-platform/schema";
-import { useLiveScope } from "../../live/use-live";
+import { useLiveRegistration } from "../../live/use-live";
 import { shapeOf, type ShapeDef } from "../../visuals/shapes";
 import { defaultProps } from "../../visuals/resolve-props";
 import { VISUALS_KEY, visualKey, visualsApi } from "../../visuals/visuals-api";
@@ -57,12 +57,14 @@ export function VisualEditor({ visual }: { visual: Visual }) {
   const isSymbol = visual.kind === "symbol";
   const symbols = useSymbols(state.definition);
   const tags = useLiveTags();
-  // Every tag, not just the ones drawn with, so suggestions can show their values now
-  const watched = useMemo(() => [state.definition, ...symbols.values(), tags.map((t) => `live.${t.tag}`)], [state.definition, symbols, tags]);
-  const live = useLiveScope(watched);
+  // Every tag keeps coming so suggestions can show its value now; nothing here re-renders on them.
+  // The canvas and the inspector subscribe to just the tags they draw (useEditorScope).
+  useLiveRegistration(useMemo(() => tags.map((t) => t.tag), [tags]));
+  // The tags the drawing uses, including inside its symbols
+  const watched = useMemo(() => [state.definition, ...symbols.values()], [state.definition, symbols]);
   // Editing a symbol: its shapes see the inputs' starting values
-  const scope = useMemo(() => (isSymbol ? { ...live, inputs: inputDefaults(state.definition.inputs) } : live), [isSymbol, live, state.definition.inputs]);
-  const suggestions = useExpressionSuggestions(tags, scope, isSymbol ? state.definition.inputs : undefined);
+  const inputs = useMemo(() => (isSymbol ? inputDefaults(state.definition.inputs) : undefined), [isSymbol, state.definition.inputs]);
+  const suggestions = useExpressionSuggestions(tags, isSymbol ? state.definition.inputs : undefined, inputs);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const nodes = state.definition.nodes;
@@ -326,7 +328,8 @@ export function VisualEditor({ visual }: { visual: Visual }) {
               <EditorCanvas
                 state={state}
                 dispatch={dispatch}
-                scope={scope}
+                watched={watched}
+                inputs={inputs}
                 symbols={symbols}
                 svgRef={svgRef}
                 zoom={zoom}
@@ -345,7 +348,7 @@ export function VisualEditor({ visual }: { visual: Visual }) {
             <Inspector
               definition={state.definition}
               selected={selected}
-              scope={scope}
+              inputs={inputs}
               symbols={symbols}
               isSymbol={isSymbol}
               onMakeSymbol={askSymbolName}

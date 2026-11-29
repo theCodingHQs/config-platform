@@ -1,10 +1,13 @@
 /**
  * What formula fields in the visual editor suggest: every live tag (label, unit, connection and
  * value now), the inputs of the symbol being edited, and all the functions bindings can use.
+ * Values are read when the list opens, from the socket's latest values: nothing re-renders as
+ * they change (watching every tag re-rendered the whole editor on every live message).
  */
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { ExpressionScope, VisualInputDef } from "@config-platform/schema";
+import { nestTagValues, type VisualInputDef } from "@config-platform/schema";
+import { liveSocketClient } from "../../live/live-socket-client";
 import { liveApi, type LiveTagInfo } from "../../live/live-api";
 import { COMMON_FUNCTIONS, type SuggestionSources } from "../../components/expression-input/suggestions-context";
 import { valueAt, type SuggestEntry } from "../../components/expression-input/suggest";
@@ -20,17 +23,19 @@ export function tagEntries(tags: readonly LiveTagInfo[], live: unknown): Suggest
   }));
 }
 
-export function useExpressionSuggestions(tags: readonly LiveTagInfo[], scope: ExpressionScope | null, inputs: readonly VisualInputDef[] | undefined): SuggestionSources {
-  const live = scope?.live;
-  const values = scope?.inputs;
+export function useExpressionSuggestions(
+  tags: readonly LiveTagInfo[],
+  inputs: readonly VisualInputDef[] | undefined,
+  inputValues: Record<string, unknown> | undefined,
+): SuggestionSources {
   return useMemo(
     () => ({
-      entries: [
-        ...tagEntries(tags, live),
-        ...(inputs ?? []).map((i) => ({ path: `inputs.${i.name}`, detail: `${i.label || i.name} · symbol input`, value: valueAt(values, [i.name]) })),
+      entries: () => [
+        ...tagEntries(tags, nestTagValues(liveSocketClient.getSnapshot().values)),
+        ...(inputs ?? []).map((i) => ({ path: `inputs.${i.name}`, detail: `${i.label || i.name} · symbol input`, value: valueAt(inputValues, [i.name]) })),
       ],
       functions: [...VISUAL_FUNCTION_DOCS, ...COMMON_FUNCTIONS],
     }),
-    [tags, live, inputs, values],
+    [tags, inputs, inputValues],
   );
 }

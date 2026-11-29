@@ -71,7 +71,7 @@ export function VisualScene({ definition, scope, symbols, className, style, svgR
   return (
     <svg
       ref={svgRef}
-      className={`vis-scene${className ? ` ${className}` : ""}`}
+      className={`vis-scene${scope ? " vis-live" : ""}${className ? ` ${className}` : ""}`}
       viewBox={`0 0 ${definition.width} ${definition.height}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"

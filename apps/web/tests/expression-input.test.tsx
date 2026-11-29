@@ -83,3 +83,32 @@ describe('expression input', () => {
     expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
   });
 });
+
+describe('suggestion values read when the list opens', () => {
+  it('takes the names (and their values now) from a function, called each time the list refreshes', () => {
+    let speed = 40;
+    let calls = 0;
+    const lazy = () => {
+      calls += 1;
+      return [{ path: 'live.line1.speed', detail: 'pcs/min', value: speed }];
+    };
+    function LazyHarness() {
+      const [v, setV] = useState('');
+      return (
+        <SuggestionsProvider value={{ entries: lazy, functions: [] }}>
+          <ExpressionInput aria-label="Binding" value={v} onChange={setV} />
+        </SuggestionsProvider>
+      );
+    }
+    render(<LazyHarness />);
+    // Nothing is read until the list is wanted: a live value changing doesn't re-render the editor
+    expect(calls).toBe(0);
+    const input = screen.getByLabelText('Binding') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'live.line1.', selectionStart: 11 } });
+    expect(screen.getByRole('option').textContent).toContain('40');
+    speed = 41;
+    fireEvent.change(input, { target: { value: 'live.line1.s', selectionStart: 12 } });
+    expect(screen.getByRole('option').textContent).toContain('41');
+    expect(calls).toBe(2);
+  });
+});

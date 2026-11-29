@@ -13,6 +13,11 @@
 .vis-flat { fill: var(--c); }
 
 .vis-scene { display: block; width: 100%; height: 100%; user-select: none; }
+/* A drawing on live data paints in its own compositing layer. Its animations (blinking lamps,
+   flowing pipes, gliding levels) repaint every frame; sharing a layer with the rest of the screen
+   made the browser re-layer everything each frame, a cost that grew with what else was shown: in
+   the editor it took most of each frame and the whole app slowed. Static previews don't need it. */
+.vis-live { will-change: transform; }
 .vis-text { fill: var(--vis-label); font-family: inherit; font-weight: 600; }
 .vis-text-strong { fill: var(--vis-label); font-family: inherit; font-weight: 700; }
 .vis-plate { fill: var(--vis-label-bg); stroke: var(--vis-floor-line); stroke-width: 1; }

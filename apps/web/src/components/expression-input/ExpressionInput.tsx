@@ -27,7 +27,7 @@ export function ExpressionInput({ value, onChange, id, placeholder, style, ...ar
 
   /** `asked`: Ctrl+Space, which lists everything even between names */
   const refresh = (text: string, caret: number | null, asked = false) => {
-    let r = caret === null ? null : suggest(text, caret, entries, functions);
+    let r = caret === null ? null : suggest(text, caret, typeof entries === "function" ? entries() : entries, functions);
     // On its own, the list only opens while a name is being typed (or the box is empty)
     if (r && !asked && r.start === caret && text.trim()) r = null;
     setResult(r);

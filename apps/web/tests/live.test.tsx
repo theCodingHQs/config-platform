@@ -43,9 +43,10 @@ class FakeSocket {
 /** The latest tag subscription sent (record watches are sent alongside it) */
 const lastSubscribe = (socket: FakeSocket) => socket.sent.filter((m) => m.type === 'subscribe').at(-1);
 
-const fakeClient = () => {
+/** Listeners hear about changes at once here (the app batches them per frame) */
+const fakeClient = (scheduleNotify: (flush: () => void) => void = (flush) => flush()) => {
   FakeSocket.instances = [];
-  return new LiveSocketClient(() => 'ws://test/api/live/socket', (url) => new FakeSocket(url) as unknown as WebSocket);
+  return new LiveSocketClient(() => 'ws://test/api/live/socket', (url) => new FakeSocket(url) as unknown as WebSocket, 2000, scheduleNotify);
 };
 
 describe('connection form', () => {
@@ -200,6 +201,59 @@ describe('live socket (browser)', () => {
     expect(Object.keys(client.getSnapshot().values)).toEqual(['line1.speed', 'line1.count']);
     socket.onclose?.();
     expect(client.getSnapshot()).toMatchObject({ socket: 'closed', values: { 'line1.speed': { value: 40, quality: 'stale' } } });
+  });
+
+  it('a burst of messages reaches listeners once per frame, and an unchanged tag keeps its value object', () => {
+    const frames: Array<() => void> = [];
+    const client = fakeClient((flush) => frames.push(flush));
+    const heard = vi.fn();
+    client.subscribe(heard);
+    client.register(['line1']);
+    const socket = FakeSocket.instances[0];
+    socket.open();
+    socket.receive({ type: 'snapshot', values: { 'line1.speed': { value: 40, ts: 't1', quality: 'good' }, 'line1.count': { value: 1, ts: 't1', quality: 'good' } } });
+    socket.receive({ type: 'values', values: { 'line1.count': { value: 2, ts: 't2', quality: 'good' } } });
+    socket.receive({ type: 'values', values: { 'line1.count': { value: 3, ts: 't3', quality: 'good' } } });
+    // The snapshot is current at once; listeners hear once, in the next frame
+    expect(client.getSnapshot().values['line1.count'].value).toBe(3);
+    expect(heard).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+    frames.shift()!();
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    const speed = client.getSnapshot().values['line1.speed'];
+    socket.receive({ type: 'values', values: { 'line1.count': { value: 4, ts: 't4', quality: 'good' } } });
+    expect(client.getSnapshot().values['line1.speed']).toBe(speed);
+    // The same value sent again changes nothing (no new snapshot, nobody told)
+    const before = client.getSnapshot();
+    frames.splice(0).forEach((f) => f());
+    socket.receive({ type: 'values', values: { 'line1.count': { value: 4, ts: 't4', quality: 'good' } } });
+    expect(client.getSnapshot()).toBe(before);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('a screen re-renders only when its own tags change, not when other tags do', async () => {
+    const client = fakeClient();
+    const renders = { speed: 0 };
+    function Speed() {
+      renders.speed += 1;
+      const { live } = useLiveScope({ text: '{{ live.line1.speed }}' }, client);
+      return <p data-testid="speed">{String(live.line1?.speed ?? '—')}</p>;
+    }
+    function Other() {
+      useLiveScope({ text: '{{ live.process.level }}' }, client);
+      return null;
+    }
+    render(<><Speed /><Other /></>);
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    act(() => socket.receive({ type: 'snapshot', values: { 'line1.speed': { value: 40, ts: 't', quality: 'good' }, 'process.level': { value: 10, ts: 't', quality: 'good' } } }));
+    expect(screen.getByTestId('speed').textContent).toBe('40');
+    const after = renders.speed;
+    for (let i = 0; i < 5; i++) act(() => socket.receive({ type: 'values', values: { 'process.level': { value: 11 + i, ts: `t${i}`, quality: 'good' } } }));
+    expect(renders.speed).toBe(after);
+    act(() => socket.receive({ type: 'values', values: { 'line1.speed': { value: 41, ts: 'u', quality: 'good' } } }));
+    expect(screen.getByTestId('speed').textContent).toBe('41');
   });
 
   it('gives a page {{ live.line1.speed }} for the tags its definition mentions', async () => {

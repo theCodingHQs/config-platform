@@ -2,6 +2,11 @@
  * The browser's one live connection, shared by everything on screen. Components register the
  * tags they need; the client subscribes to all of them at once, reconnects on its own, and keeps
  * the latest values and connection states for useSyncExternalStore.
+ *
+ * Messages can arrive many times a second from many connections. The snapshot changes at once,
+ * but listeners hear about it at most once per animation frame, so a burst becomes one render;
+ * and a tag whose value didn't change keeps the same object, so screens can tell cheaply whether
+ * anything they show moved (see use-live-selector).
  */
 import type { LiveClientMessage, LiveConnectionStatus, LiveServerMessage, TagValue } from "@config-platform/schema";
 import { liveSocketUrl } from "./live-api";
@@ -18,6 +23,14 @@ export interface LiveSnapshot {
 
 const PING_MS = 25_000;
 const MAX_RETRY_MS = 30_000;
+
+/** Runs `flush` before the next paint (or soon, where there are no frames) */
+export const nextFrame = (flush: () => void): void => {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => flush());
+  else setTimeout(flush, 16);
+};
+
+const sameTagValue = (a: TagValue | undefined, b: TagValue) => a !== undefined && a.value === b.value && a.quality === b.quality && a.ts === b.ts;
 
 export class LiveSocketClient {
   private ws: WebSocket | null = null;
@@ -43,7 +56,11 @@ export class LiveSocketClient {
      * the socket would close, drop every value and reconnect each time.
      */
     private readonly closeDelayMs = 2000,
+    /** When listeners hear about changes: once per frame (tests pass one that runs at once) */
+    private readonly scheduleNotify: (flush: () => void) => void = nextFrame,
   ) {}
+
+  private notifyQueued = false;
 
   /** Starts receiving `tags` (names or groups like "line1"); returns the function that stops it */
   register(tags: string[]): () => void {
@@ -162,8 +179,11 @@ export class LiveSocketClient {
     } catch {
       return;
     }
-    if (message.type === "snapshot") this.update({ values: message.values });
-    else if (message.type === "values") this.update({ values: { ...this.snapshot.values, ...message.values } });
+    if (message.type === "snapshot") this.update({ values: this.merged(message.values, true) });
+    else if (message.type === "values") {
+      const values = this.merged(message.values, false);
+      if (values !== this.snapshot.values) this.update({ values });
+    }
     else if (message.type === "status") this.update({ connections: message.connections });
     else if (message.type === "records") for (const listener of this.recordListeners) listener(message.entities);
   }
@@ -174,9 +194,32 @@ export class LiveSocketClient {
     this.update({ socket: "closed", values });
   }
 
+  /**
+   * The values with `incoming` applied, keeping the object of every tag that didn't change; the
+   * same object back when nothing did. `replace`: a full snapshot (tags it leaves out are gone).
+   */
+  private merged(incoming: Record<string, TagValue>, replace: boolean): Record<string, TagValue> {
+    const current = this.snapshot.values;
+    const next: Record<string, TagValue> = replace ? {} : { ...current };
+    let changed = replace && Object.keys(current).some((k) => !(k in incoming));
+    for (const [tag, value] of Object.entries(incoming)) {
+      if (sameTagValue(current[tag], value)) next[tag] = current[tag];
+      else {
+        next[tag] = value;
+        changed = true;
+      }
+    }
+    return changed ? next : current;
+  }
+
   private update(patch: Partial<LiveSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...patch };
-    for (const listener of this.listeners) listener();
+    if (this.notifyQueued) return;
+    this.notifyQueued = true;
+    this.scheduleNotify(() => {
+      this.notifyQueued = false;
+      for (const listener of this.listeners) listener();
+    });
   }
 }
 

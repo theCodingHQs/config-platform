@@ -6,7 +6,8 @@ import React, { createContext, useContext, useMemo, useRef } from "react";
 import type { ExpressionScope, VisualDefinition, VisualNode } from "@config-platform/schema";
 import { shapeOf } from "./shapes";
 import { isoFrame } from "./shapes/iso-draw";
-import { resolveNode, type ActiveEffect } from "./resolve-props";
+import { resolveNode, type ActiveEffect, type ResolvedNode } from "./resolve-props";
+import { sameResolved } from "./same-resolved";
 import { specsFor } from "./node-specs";
 import { placeTransform, pivotTransform } from "./node-transform";
 import { lookAttrs, Primitive } from "./primitives";
@@ -79,7 +80,14 @@ export const NodeView = React.memo(function NodeView({ node }: { node: VisualNod
   const env = useContext(RenderEnvContext);
   const symbolInputs = node.kind === "symbol" && node.ref ? env.symbols?.get(node.ref)?.inputs : undefined;
   const specs = useMemo(() => specsFor(node, symbolInputs), [node, symbolInputs]);
-  const resolved = useMemo(() => resolveNode(node, specs, env.scope), [node, specs, env.scope]);
+  // Live data changes for the whole drawing at once; a node whose values came out the same keeps
+  // its previous result, so its glide carries on and its shape doesn't redraw
+  const last = useRef<ResolvedNode | null>(null);
+  const resolved = useMemo(() => {
+    const next = resolveNode(node, specs, env.scope);
+    return last.current && sameResolved(last.current, next) ? last.current : next;
+  }, [node, specs, env.scope]);
+  last.current = resolved;
   const a = useSmooth(resolved.attrs, node.smooth);
   const outer = useRef<SVGGElement>(null);
   const follow = typeof a.followPath === "string" && a.followPath ? (env.names?.get(a.followPath) ?? a.followPath) : undefined;
