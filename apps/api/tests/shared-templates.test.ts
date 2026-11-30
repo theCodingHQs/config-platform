@@ -18,8 +18,9 @@ describe('Shared page and export templates', () => {
   const tenantB = `tpl_b_${suffix}`;
   let builderA: TestSession;
   let builderB: TestSession;
-  let owner: TestSession;
   let entityA: ErdTable;
+  /** Another entity of workspace A, that a template can be pointed at instead */
+  let taskA: { id: string; fields: Array<{ id: string; name: string }> };
   let entityB: { id: string; fields: Array<{ id: string; name: string }> };
   let pageId: string;
   let exportId: string;
@@ -39,8 +40,6 @@ describe('Shared page and export templates', () => {
     await migrationService.provisionTenant(tenantB, 'Template Workspace B');
     builderA = await createTestSession(tenantA, 'builder', 'tpl_builder_a');
     builderB = await createTestSession(tenantB, 'builder', 'tpl_builder_b');
-    owner = await createTestSession(tenantB, 'viewer', 'tpl_platform_owner');
-    await pool.query('UPDATE public.app_user SET is_platform_admin = TRUE WHERE id = $1', [owner.userId]);
 
     entityA = erd(await migrationService.createEntity(tenantA, {
       name: 'work_item',
@@ -51,15 +50,14 @@ describe('Shared page and export templates', () => {
         { name: 'owner_note', label: 'Owner Note', type: 'text' },
       ],
     }));
-    // Workspace B's own entity: same title and hours, no owner note
-    const b = await migrationService.createEntity(tenantB, {
-      name: 'task',
-      label: 'Task',
-      fields: [
-        { name: 'title', label: 'Title', type: 'text', required: true },
-        { name: 'hours', label: 'Hours', type: 'number' },
-      ],
-    });
+    // Another entity in the same workspace, and one in workspace B: same title and hours, no owner note
+    const taskFields = [
+      { name: 'title', label: 'Title', type: 'text' as const, required: true },
+      { name: 'hours', label: 'Hours', type: 'number' as const },
+    ];
+    const a2 = await migrationService.createEntity(tenantA, { name: 'task', label: 'Task', fields: taskFields });
+    taskA = { id: a2.entity.id, fields: a2.fields };
+    const b = await migrationService.createEntity(tenantB, { name: 'task', label: 'Task', fields: taskFields });
     entityB = { id: b.entity.id, fields: b.fields };
 
     const draft = createTemplatePage('CRUD list', 'p_tmp', '/work', entityA, { tableColumns: entityA.columns.map((c) => c.id) });
@@ -69,7 +67,7 @@ describe('Shared page and export templates', () => {
 
   afterAll(async () => {
     await server.close();
-    for (const s of [builderA, builderB, owner]) await cleanupTestUser(s.userId);
+    for (const s of [builderA, builderB]) await cleanupTestUser(s.userId);
     for (const t of [tenantA, tenantB]) {
       await pool.query('DELETE FROM public.tenant WHERE id = $1', [t]);
       await pool.query(`DROP SCHEMA IF EXISTS "${defaultStorageAdapter.getTenantSchemaName(t)}" CASCADE`);
@@ -102,25 +100,26 @@ describe('Shared page and export templates', () => {
     expect(JSON.stringify(res.json().definition)).toContain(entityA.id);
   });
 
-  it('another workspace chooses its own entity; fields match by name and the rest are listed', async () => {
-    expect((await call(owner, 'PUT', `/shared/${pageTemplateId}/everywhere`, { everywhere: true })).statusCode).toBe(200);
-    const unchosen = await call(builderB, 'POST', `/shared/${pageTemplateId}/use`, {});
-    expect(unchosen.statusCode).toBe(422);
-    expect(unchosen.json().message).toContain('"Work Item"');
-
-    const res = await call(builderB, 'POST', `/shared/${pageTemplateId}/use`, { entityMap: { [entityA.id]: entityB.id } });
+  it('it can be pointed at another of its own entities; fields match by name and the rest are listed', async () => {
+    const res = await call(builderA, 'POST', `/shared/${pageTemplateId}/use`, { entityMap: { [entityA.id]: taskA.id } });
     expect(res.statusCode).toBe(200);
     const text = JSON.stringify(res.json().definition);
-    expect(text).toContain(entityB.id);
+    expect(text).toContain(taskA.id);
     expect(text).not.toContain(entityA.id);
     for (const name of ['title', 'hours']) {
       expect(text).not.toContain(entityA.columns.find((c) => c.name === name)!.id);
-      expect(text).toContain(entityB.fields.find((f) => f.name === name)!.id);
+      expect(text).toContain(taskA.fields.find((f) => f.name === name)!.id);
     }
     expect(res.json().missingFields).toEqual(['Task → Owner Note']);
 
     // Only entities of the workspace using it can stand in
-    expect((await call(builderB, 'POST', `/shared/${pageTemplateId}/use`, { entityMap: { [entityA.id]: entityA.id } })).statusCode).toBe(422);
+    expect((await call(builderA, 'POST', `/shared/${pageTemplateId}/use`, { entityMap: { [entityA.id]: entityB.id } })).statusCode).toBe(422);
+  });
+
+  it('nothing passes to another workspace', async () => {
+    expect((await call(builderB, 'GET', '/shared?kind=page-template')).json()).toHaveLength(0);
+    expect((await call(builderB, 'GET', `/shared/${pageTemplateId}`)).statusCode).toBe(404);
+    expect((await call(builderB, 'POST', `/shared/${pageTemplateId}/use`, { entityMap: { [entityA.id]: entityB.id } })).statusCode).toBe(404);
   });
 
   it('an export template keeps the entity it exports, pointed at the stand-in', async () => {
@@ -130,17 +129,15 @@ describe('Shared page and export templates', () => {
     expect(res.json().content).toMatchObject({ entityId: entityA.id, entities: [{ id: entityA.id }] });
 
     expect((await call(builderB, 'POST', `/shared/${exportTemplateId}/use`, { entityMap: { [entityA.id]: entityB.id } })).statusCode).toBe(404);
-    await call(owner, 'PUT', `/shared/${exportTemplateId}/everywhere`, { everywhere: true });
-    const used = await call(builderB, 'POST', `/shared/${exportTemplateId}/use`, { entityMap: { [entityA.id]: entityB.id } });
+    const used = await call(builderA, 'POST', `/shared/${exportTemplateId}/use`, { entityMap: { [entityA.id]: taskA.id } });
     expect(used.statusCode).toBe(200);
-    expect(used.json().entityId).toBe(entityB.id);
+    expect(used.json().entityId).toBe(taskA.id);
   });
 
   it('symbols are not "used" this way, unknown sources are 404, and templates can stop being shared any time', async () => {
     expect((await call(builderA, 'POST', '/shared', { kind: 'page-template', sourceId: 'p_missing' })).statusCode).toBe(404);
     expect((await call(builderA, 'POST', '/shared', { kind: 'export-template', sourceId: 'et_missing' })).statusCode).toBe(404);
     // Copies made from a template don't depend on it
-    expect((await call(owner, 'PUT', `/shared/${pageTemplateId}/everywhere`, { everywhere: false })).statusCode).toBe(200);
     expect((await call(builderA, 'DELETE', `/shared/${pageTemplateId}`)).statusCode).toBe(204);
     expect((await call(builderA, 'DELETE', `/shared/${exportTemplateId}`)).statusCode).toBe(204);
   });
