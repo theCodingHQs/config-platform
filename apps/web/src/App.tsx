@@ -21,7 +21,7 @@ import {
 } from "./context/metadata-context";
 import { DynamicIcon } from "./components/dynamic-icon";
 import { PageRuntimeProvider } from "./context/page-runtime-context";
-import { AuthProvider, useAuth } from "./context/auth-context";
+import { AuthProvider, useAuth, usePageUser } from "./context/auth-context";
 import { renderNode } from "./renderer/render-node";
 import { isPageLink, resolvePageLink } from "./renderer/page-link";
 import { SidebarFavorites } from "./favorites/SidebarFavorites";
@@ -163,6 +163,8 @@ function RuntimeDynamicPage({
   const cameFrom = (location.state as { from?: CameFrom } | null)?.from;
   const [searchParams] = useSearchParams();
   const routerNavigate = useNavigate();
+  // The signed-in person, as {{ user.email }} / {{ user.role }} in the page
+  const pageUser = usePageUser();
   // Values in the address (?machine=M12) reach the page as {{ params.machine }}
   const searchKey = searchParams.toString();
   const params = React.useMemo(() => ({ ...Object.fromEntries(new URLSearchParams(searchKey)), ...routeParams }), [searchKey, routeParams]);
@@ -242,6 +244,7 @@ function RuntimeDynamicPage({
       tenantId={tenantId}
       page={matched}
       params={params}
+      user={pageUser}
       navigate={navigate}
     >
       <div className={`page-container${matched.width === "full" ? " page-container-full" : ""}`}>

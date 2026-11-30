@@ -45,6 +45,7 @@ import { useMetadata } from "../context/metadata-context";
 import { useStatusNotify } from "../context/app-bar-context";
 import { renderNode } from "../renderer/render-node";
 import { PageRuntimeProvider } from "../context/page-runtime-context";
+import { usePageUser } from "../context/auth-context";
 import { ExpressionInput } from "./ExpressionInput";
 import { ActionEditor } from "./ActionEditor";
 import { StateEditorModal } from "./StateEditorModal";
@@ -684,6 +685,8 @@ export const PageBuilder: React.FC = () => {
   const navigate = useNavigate();
   const { tenantId, entities } = useMetadata();
   const queryClient = useQueryClient();
+  // The preview shows {{ user.… }} as the builder themselves
+  const pageUser = usePageUser();
 
   const [pageDetail, setPageDetail] = useState<PageDetail | null>(null);
   const [draft, setDraft] = useState<PageDefinition | null>(null);
@@ -1923,6 +1926,7 @@ export const PageBuilder: React.FC = () => {
             <PageRuntimeProvider
               tenantId={tenantId}
               page={isPreviewPublished ? pageDetail.published || draft : draft}
+              user={pageUser}
             >
               {isPreviewPublished ? (
                 pageDetail.published ? (

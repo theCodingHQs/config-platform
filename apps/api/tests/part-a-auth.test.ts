@@ -336,6 +336,98 @@ describe('Part A: Auth Fixes & Tests', () => {
   });
 
   // =========================================================================
+  // 2b. Role changes and removals apply at once; only owners manage owners
+  // =========================================================================
+  describe('A.2b: Member changes take effect immediately, and owners are protected', () => {
+    it('a role change applies to sessions already signed in, and a removed member is signed out at once', async () => {
+      const target = await createTestSession(tenantA, 'editor', 'role_target');
+      const me = () => server.inject({ method: 'GET', url: '/api/auth/me', headers: target.headers });
+      try {
+        expect((await me()).json().role).toBe('editor');
+
+        const patch = await server.inject({ method: 'PATCH', url: `/api/members/${target.userId}/role`, headers: adminA.headers, payload: { role: 'viewer' } });
+        expect(patch.statusCode).toBe(200);
+        expect((await me()).json().role).toBe('viewer');
+        // The viewer can no longer change the data model with the session it already had
+        const create = await server.inject({ method: 'POST', url: '/api/pages', headers: target.headers, payload: { name: 'Sneaky', route: '/sneaky' } });
+        expect(create.statusCode).toBe(403);
+
+        const remove = await server.inject({ method: 'DELETE', url: `/api/members/${target.userId}`, headers: adminA.headers });
+        expect(remove.statusCode).toBe(200);
+        expect((await me()).statusCode).toBe(401);
+        const read = await server.inject({ method: 'GET', url: '/api/pages', headers: target.headers });
+        expect(read.statusCode).toBe(401);
+        const left = await pool.query('SELECT 1 FROM public.app_session WHERE user_id = $1 AND tenant_id = $2', [target.userId, tenantA]);
+        expect(left.rows).toHaveLength(0);
+      } finally {
+        await cleanupTestUser(target.userId);
+      }
+    });
+
+    it('only an owner can make, change or remove an owner (an admin cannot)', async () => {
+      const otherOwner = await createTestSession(tenantA, 'owner', 'owner_two');
+      const member = await createTestSession(tenantA, 'editor', 'owner_hopeful');
+      const roleOf = async (userId: string) => (await pool.query('SELECT role FROM public.tenant_member WHERE tenant_id = $1 AND user_id = $2', [tenantA, userId])).rows[0]?.role;
+      try {
+        const demote = await server.inject({ method: 'PATCH', url: `/api/members/${otherOwner.userId}/role`, headers: adminA.headers, payload: { role: 'viewer' } });
+        expect(demote.statusCode).toBe(403);
+        const remove = await server.inject({ method: 'DELETE', url: `/api/members/${otherOwner.userId}`, headers: adminA.headers });
+        expect(remove.statusCode).toBe(403);
+        const promote = await server.inject({ method: 'PATCH', url: `/api/members/${member.userId}/role`, headers: adminA.headers, payload: { role: 'owner' } });
+        expect(promote.statusCode).toBe(403);
+        const invite = await server.inject({ method: 'POST', url: '/api/auth/invite', headers: adminA.headers, payload: { email: `new_owner_${crypto.randomBytes(3).toString('hex')}@example.com`, role: 'owner' } });
+        expect(invite.statusCode).toBe(403);
+        expect(await roleOf(otherOwner.userId)).toBe('owner');
+        expect(await roleOf(member.userId)).toBe('editor');
+
+        // An admin still manages everyone else, and an owner may change another owner
+        expect((await server.inject({ method: 'PATCH', url: `/api/members/${member.userId}/role`, headers: adminA.headers, payload: { role: 'builder' } })).statusCode).toBe(200);
+        expect((await server.inject({ method: 'PATCH', url: `/api/members/${otherOwner.userId}/role`, headers: ownerA.headers, payload: { role: 'admin' } })).statusCode).toBe(200);
+        expect(await roleOf(otherOwner.userId)).toBe('admin');
+      } finally {
+        await cleanupTestUser(otherOwner.userId);
+        await cleanupTestUser(member.userId);
+      }
+    });
+
+    it('saving some rights keeps the others, and owners and admins can never be locked out', async () => {
+      const put = (role: string, payload: object) =>
+        server.inject({ method: 'PUT', url: `/api/schema/entities/${entityIdA}/permissions/${role}`, headers: ownerA.headers, payload });
+      const rightsOf = async (role: string) => {
+        const rows = (await server.inject({ method: 'GET', url: `/api/schema/entities/${entityIdA}/permissions`, headers: ownerA.headers })).json();
+        return rows.find((r: any) => r.role === role);
+      };
+      try {
+        // Only "delete" is sent: the editor keeps reading, creating, changing and exporting
+        expect((await put('editor', { canDelete: false })).statusCode).toBe(200);
+        expect(await rightsOf('editor')).toMatchObject({ canRead: true, canCreate: true, canUpdate: true, canDelete: false, canExport: true });
+        expect((await put('editor', { canCreate: false })).statusCode).toBe(200);
+        expect(await rightsOf('editor')).toMatchObject({ canCreate: false, canDelete: false, canRead: true });
+
+        // Owner and admin rows can't be limited, for entities or fields
+        expect((await put('owner', { canRead: false })).statusCode).toBe(400);
+        expect((await put('admin', { canRead: false })).statusCode).toBe(400);
+        const field = await server.inject({ method: 'PUT', url: `/api/schema/entities/${entityIdA}/fields/${fieldIdA}/permissions/admin`, headers: ownerA.headers, payload: { hidden: true, readOnly: true } });
+        expect(field.statusCode).toBe(400);
+
+        // A restriction saved earlier (before this rule) no longer locks an admin out
+        await pool.query(
+          `INSERT INTO public.entity_permission (tenant_id, entity_id, role, can_read, can_create, can_update, can_delete, can_export)
+           VALUES ($1, $2, 'admin', false, false, false, false, false)
+           ON CONFLICT (tenant_id, entity_id, role) DO UPDATE SET can_read = false, can_create = false, can_update = false, can_delete = false, can_export = false`,
+          [tenantA, entityIdA]
+        );
+        const read = await server.inject({ method: 'GET', url: `/api/entities/${entityIdA}/records`, headers: adminA.headers });
+        expect(read.statusCode).toBe(200);
+        // …and the permissions screen doesn't show that old row either
+        expect(await rightsOf('admin')).toBeUndefined();
+      } finally {
+        await pool.query(`DELETE FROM public.entity_permission WHERE tenant_id = $1 AND entity_id = $2 AND role IN ('editor', 'admin')`, [tenantA, entityIdA]);
+      }
+    });
+  });
+
+  // =========================================================================
   // 3. Rate limiting: separate limits per IP and per email
   // =========================================================================
   describe('A.3: Separate Rate Limiting per IP and per Email', () => {

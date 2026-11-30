@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { permissionService } from './permission-service.js';
+import { hasAllRights, permissionService } from './permission-service.js';
 import { csrfCheckHook } from '../auth/session-middleware.js';
 import { hasMinRole, isValidRole } from '../auth/auth-types.js';
 import type { TenantRole } from '../auth/auth-types.js';
@@ -13,7 +13,8 @@ export async function permissionRoutes(fastify: FastifyInstance) {
     }
     const { tenantId } = req.session;
     const { entityId } = req.params as { entityId: string };
-    return await permissionService.getEntityPermissions(tenantId, entityId);
+    // Owner and admin always have every right, whatever an old saved row says
+    return (await permissionService.getEntityPermissions(tenantId, entityId)).filter((p) => !hasAllRights(p.role));
   });
 
   // PUT /schema/entities/:entityId/permissions/:role - Set entity permission (admin+)
@@ -28,13 +29,19 @@ export async function permissionRoutes(fastify: FastifyInstance) {
     if (!isValidRole(role)) {
       return reply.status(400).send({ error: 'Invalid role' });
     }
-    const { canRead, canCreate, canUpdate, canDelete, canExport } = (req.body as any) || {};
+    if (hasAllRights(role)) {
+      return reply.status(400).send({ error: 'Owners and admins always have every right; only builder, editor and viewer can be limited' });
+    }
+    // A right left out keeps what the role has now (it used to turn into "no")
+    const body = ((req.body as Record<string, unknown> | null) ?? {});
+    const current = await permissionService.getEntityPermission(tenantId, entityId, role as TenantRole);
+    const pick = (key: 'canRead' | 'canCreate' | 'canUpdate' | 'canDelete' | 'canExport') => (typeof body[key] === 'boolean' ? (body[key] as boolean) : current[key]);
     const perm = {
-      canRead: Boolean(canRead),
-      canCreate: Boolean(canCreate),
-      canUpdate: Boolean(canUpdate),
-      canDelete: Boolean(canDelete),
-      canExport: canExport !== undefined ? Boolean(canExport) : (role === 'viewer' ? false : true),
+      canRead: pick('canRead'),
+      canCreate: pick('canCreate'),
+      canUpdate: pick('canUpdate'),
+      canDelete: pick('canDelete'),
+      canExport: pick('canExport'),
     };
     await permissionService.setEntityPermission(tenantId, entityId, role as TenantRole, perm);
 
@@ -58,7 +65,7 @@ export async function permissionRoutes(fastify: FastifyInstance) {
     }
     const { tenantId } = req.session;
     const { entityId } = req.params as { entityId: string };
-    return await permissionService.getAllFieldPermissions(tenantId, entityId);
+    return (await permissionService.getAllFieldPermissions(tenantId, entityId)).filter((p) => !hasAllRights(p.role));
   });
 
   // PUT /schema/entities/:entityId/fields/:fieldId/permissions/:role - Set field permission (admin+)
@@ -73,10 +80,15 @@ export async function permissionRoutes(fastify: FastifyInstance) {
     if (!isValidRole(role)) {
       return reply.status(400).send({ error: 'Invalid role' });
     }
-    const { hidden, readOnly } = (req.body as any) || {};
+    if (hasAllRights(role)) {
+      return reply.status(400).send({ error: 'Owners and admins always see and change every field; only builder, editor and viewer can be limited' });
+    }
+    // A setting left out keeps what the field has now for this role
+    const body = ((req.body as Record<string, unknown> | null) ?? {});
+    const current = (await permissionService.getFieldPermissions(tenantId, entityId, role as TenantRole)).get(fieldId) ?? { hidden: false, readOnly: false };
     const perm = {
-      hidden: Boolean(hidden),
-      readOnly: Boolean(readOnly),
+      hidden: typeof body.hidden === 'boolean' ? body.hidden : current.hidden,
+      readOnly: typeof body.readOnly === 'boolean' ? body.readOnly : current.readOnly,
     };
     await permissionService.setFieldPermission(tenantId, entityId, fieldId, role as TenantRole, perm);
 

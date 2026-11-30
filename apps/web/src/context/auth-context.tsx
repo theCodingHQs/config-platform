@@ -88,6 +88,16 @@ export function useOptionalAuth() {
   return useContext(AuthContext)?.user ?? null;
 }
 
+/**
+ * The signed-in person as pages see them in expressions ({{ user.email }}, visibleIf user.role ==
+ * "viewer"). Accounts have no separate name, so name is the email. Undefined when nobody is
+ * signed in (the page runtime then uses its own placeholder).
+ */
+export function usePageUser(): { id: string; email: string; name: string; role: string } | undefined {
+  const me = useOptionalAuth();
+  return React.useMemo(() => (me ? { id: me.id, email: me.email, name: me.email, role: me.role } : undefined), [me?.id, me?.email, me?.role]);
+}
+
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {

@@ -310,6 +310,9 @@ export async function memberRoutes(fastify: FastifyInstance) {
     if (!email || !isValidRole(role)) {
       return reply.status(400).send({ error: 'Invalid email or role' });
     }
+    if (role === 'owner' && session.role !== 'owner') {
+      return reply.status(403).send({ statusCode: 403, error: 'Forbidden', message: 'Only an owner can invite an owner' });
+    }
 
     // Check member limit
     await tenantLimitsService.checkMemberLimit(session.tenantId);
@@ -351,7 +354,7 @@ export async function memberRoutes(fastify: FastifyInstance) {
     if (userId === session.userId) {
       return reply.status(400).send({ error: 'Cannot change your own role' });
     }
-    await authService.changeRole(session.tenantId, userId, role as TenantRole);
+    await authService.changeRole(session.tenantId, userId, role as TenantRole, session.role);
 
     await auditLogService.log({
       tenantId: session.tenantId,
@@ -378,7 +381,7 @@ export async function memberRoutes(fastify: FastifyInstance) {
     if (userId === session.userId) {
       return reply.status(400).send({ error: 'Cannot remove yourself' });
     }
-    await authService.removeMember(session.tenantId, userId);
+    await authService.removeMember(session.tenantId, userId, session.role);
 
     await auditLogService.log({
       tenantId: session.tenantId,

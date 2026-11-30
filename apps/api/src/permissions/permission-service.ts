@@ -10,6 +10,12 @@ import { pool } from '../db/pool.js';
 import type { TenantRole } from '../auth/auth-types.js';
 import { hasMinRole } from '../auth/auth-types.js';
 
+/**
+ * Owners and admins always have every right on every entity and field: they manage permissions
+ * (Studio shows their row fixed), so a saved restriction could only lock them out by mistake.
+ */
+export const hasAllRights = (role: TenantRole): boolean => role === 'owner' || role === 'admin';
+
 export interface EntityPermission {
   role: TenantRole;
   canRead: boolean;
@@ -35,6 +41,7 @@ export class PermissionService {
     entityId: string,
     role: TenantRole
   ): Promise<EntityPermission> {
+    if (hasAllRights(role)) return this.defaultEntityPermission(role);
     const res = await pool.query(
       `SELECT can_read, can_create, can_update, can_delete, can_export
        FROM public.entity_permission
@@ -122,6 +129,7 @@ export class PermissionService {
     entityId: string,
     role: TenantRole
   ): Promise<Map<string, { hidden: boolean; readOnly: boolean }>> {
+    if (hasAllRights(role)) return new Map();
     const res = await pool.query(
       `SELECT field_id, hidden, read_only
        FROM public.field_permission
@@ -215,15 +223,19 @@ export class PermissionService {
   // ─── Page Permissions ─────────────────────────────────────────
 
   /**
-   * Check if a role can access a page. Unpublished drafts require builder+.
+   * Check if a role can access a page. Unpublished drafts require builder+. A page's roles list
+   * limits editors and viewers; builders and above always see every page (they build them, and
+   * Studio only offers editor and viewer in that list).
    */
   canAccessPage(
     role: TenantRole,
     allowedRoles: TenantRole[] | null | undefined,
     isPublished: boolean
   ): boolean {
+    if (hasMinRole(role, 'builder')) return true;
+
     // Unpublished pages only visible to builder+
-    if (!isPublished && !hasMinRole(role, 'builder')) return false;
+    if (!isPublished) return false;
 
     // If page has explicit allowed roles list, enforce it
     if (allowedRoles && allowedRoles.length > 0) {

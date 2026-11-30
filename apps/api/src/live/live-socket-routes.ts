@@ -34,6 +34,8 @@ export async function liveSocketRoutes(fastify: FastifyInstance) {
     const recheck = setInterval(async () => {
       const session = sessionId ? await authService.resolveSession(sessionId).catch(() => null) : null;
       if (!session || session.tenantId !== tenantId) socket.close(4401, 'Signed out');
+      // A changed role: the app reconnects and gets what the new role may see
+      else if (session.role !== role) socket.close(4409, 'Role changed');
     }, SESSION_RECHECK_MS);
     recheck.unref();
 

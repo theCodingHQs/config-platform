@@ -320,8 +320,14 @@ describe('Pages Service & Publishing', () => {
       await pagesService.publishPage(tenantId, page.id);
       expect(await sees(viewer)).toEqual({ list: false, published: false, nav: false, open: 403 });
       expect(await sees(editor)).toEqual({ list: true, published: true, nav: true, open: 200 });
-      // Builders and above always see every page
-      expect((await sees(auth)).open).toBe(200);
+      // Builders and above always see every page, in the running app too (list, navigation)
+      expect(await sees(auth)).toEqual({ list: true, published: true, nav: true, open: 200 });
+      const builder = await createTestSession(tenantId, 'builder', 'page_builder_roles');
+      try {
+        expect(await sees(builder)).toEqual({ list: true, published: true, nav: true, open: 200 });
+      } finally {
+        await cleanupTestUser(builder.userId);
+      }
 
       // Removing the restriction and publishing opens it again
       const restricted = await pagesService.getPage(tenantId, page.id);

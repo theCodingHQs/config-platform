@@ -266,17 +266,23 @@ export class AuthService {
     return !res.rows[0]?.any;
   }
 
+  /**
+   * The signed-in person for a session. The role is read from their membership on every request,
+   * so a role change applies at once, and someone removed from the workspace is signed out at once
+   * (the role kept in the session is only what they had when they signed in).
+   */
   async resolveSession(sessionId: string): Promise<SessionPayload | null> {
     const hashed = hashToken(sessionId);
     const res = await pool.query(
       `SELECT s.id AS "sessionId", s.user_id AS "userId", s.tenant_id AS "tenantId",
-              t.name AS "tenantName", s.role, s.expires_at AS "expiresAt", u.email,
+              t.name AS "tenantName", m.role, s.expires_at AS "expiresAt", u.email,
               u.theme_preference AS "themePreference",
               u.date_preferences AS "datePreferences",
               u.is_platform_admin AS "isPlatformAdmin"
        FROM public.app_session s
        JOIN public.app_user u ON u.id = s.user_id
        JOIN public.tenant t ON t.id = s.tenant_id
+       JOIN public.tenant_member m ON m.user_id = s.user_id AND m.tenant_id = s.tenant_id
        WHERE s.id = $1 AND s.expires_at > NOW()`,
       [hashed]
     );
@@ -326,16 +332,29 @@ export class AuthService {
     return res.rows;
   }
 
-  async changeRole(tenantId: string, targetUserId: string, newRole: TenantRole): Promise<void> {
+  /** Only an owner may make someone an owner, or change or remove an owner */
+  private async checkOwnerRule(tenantId: string, targetUserId: string, actorRole: TenantRole, newRole?: TenantRole): Promise<void> {
+    if (actorRole === 'owner') return;
+    if (newRole === 'owner') throw new AuthError('Only an owner can make someone an owner', 403);
+    const res = await pool.query(`SELECT role FROM public.tenant_member WHERE tenant_id = $1 AND user_id = $2`, [tenantId, targetUserId]);
+    if (res.rows.length === 0) throw new AuthError('Member not found', 404);
+    if (res.rows[0].role === 'owner') throw new AuthError('Only an owner can change or remove an owner', 403);
+  }
+
+  async changeRole(tenantId: string, targetUserId: string, newRole: TenantRole, actorRole: TenantRole): Promise<void> {
     if (!isValidRole(newRole)) throw new AuthError('Invalid role', 400);
+    await this.checkOwnerRule(tenantId, targetUserId, actorRole, newRole);
     const res = await pool.query(
       `UPDATE public.tenant_member SET role = $1 WHERE tenant_id = $2 AND user_id = $3 RETURNING user_id`,
       [newRole, tenantId, targetUserId]
     );
     if (res.rows.length === 0) throw new AuthError('Member not found', 404);
+    // Sessions read the role from the membership; keep their copy in step too
+    await pool.query(`UPDATE public.app_session SET role = $1 WHERE tenant_id = $2 AND user_id = $3`, [newRole, tenantId, targetUserId]);
   }
 
-  async removeMember(tenantId: string, targetUserId: string): Promise<void> {
+  async removeMember(tenantId: string, targetUserId: string, actorRole: TenantRole): Promise<void> {
+    await this.checkOwnerRule(tenantId, targetUserId, actorRole);
     const res = await pool.query(
       `DELETE FROM public.tenant_member WHERE tenant_id = $1 AND user_id = $2 RETURNING user_id`,
       [tenantId, targetUserId]
@@ -343,6 +362,8 @@ export class AuthService {
     if (res.rows.length === 0) {
       throw new AuthError('Member not found', 404);
     }
+    // Signed out of this workspace straight away
+    await pool.query(`DELETE FROM public.app_session WHERE tenant_id = $1 AND user_id = $2`, [tenantId, targetUserId]);
   }
 
   // ─── Workspaces ───────────────────────────────────────────────
