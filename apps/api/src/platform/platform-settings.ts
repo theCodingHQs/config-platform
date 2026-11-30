@@ -9,7 +9,10 @@
  */
 import nodemailer from 'nodemailer';
 import {
+  DEFAULT_ASSISTANT_MONTHLY_LIMIT_USD,
   PlatformSettingsInputSchema,
+  type AssistantBrain,
+  type PlatformAssistantView,
   type PlatformEmailProvider,
   type PlatformSettingsInput,
   type PlatformSettingsView,
@@ -28,7 +31,11 @@ interface StoredPlatformSettings {
   };
   signupMode?: SignupMode;
   publicUrl?: string;
+  assistant?: { brain: AssistantBrain; apiKeyEncrypted?: string; monthlyLimitUsd: number };
 }
+
+/** The Claude API key from the environment (ASSISTANT_ANTHROPIC_API_KEY, else ANTHROPIC_API_KEY) */
+const envClaudeKey = () => process.env.ASSISTANT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY || '';
 
 export interface PlatformMail {
   to: string[];
@@ -110,6 +117,33 @@ class PlatformSettingsService {
 
   publicUrl(): string {
     return (process.env.PUBLIC_URL || process.env.APP_URL || this.stored.publicUrl || 'http://localhost:3000').replace(/\/$/, '');
+  }
+
+  /**
+   * The Studio assistant. ASSISTANT_BRAIN in the environment sets it for the server (and locks the
+   * screen), with the key from ASSISTANT_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY) and the limit
+   * from ASSISTANT_MONTHLY_LIMIT_USD; otherwise the screen's choice. Off by default.
+   */
+  assistant(): PlatformAssistantView {
+    if (process.env.ASSISTANT_BRAIN) {
+      const limit = Number(process.env.ASSISTANT_MONTHLY_LIMIT_USD);
+      return {
+        source: 'env',
+        brain: process.env.ASSISTANT_BRAIN === 'claude' ? 'claude' : 'off',
+        hasApiKey: Boolean(envClaudeKey()),
+        monthlyLimitUsd: process.env.ASSISTANT_MONTHLY_LIMIT_USD && Number.isFinite(limit) && limit >= 0 ? limit : DEFAULT_ASSISTANT_MONTHLY_LIMIT_USD,
+      };
+    }
+    const a = this.stored.assistant;
+    if (!a) return { source: 'default', brain: 'off', hasApiKey: false, monthlyLimitUsd: DEFAULT_ASSISTANT_MONTHLY_LIMIT_USD };
+    return { source: 'saved', brain: a.brain, hasApiKey: Boolean(a.apiKeyEncrypted), monthlyLimitUsd: a.monthlyLimitUsd };
+  }
+
+  /** The Claude API key the assistant uses, or null when none is set */
+  assistantApiKey(): string | null {
+    if (process.env.ASSISTANT_BRAIN) return envClaudeKey() || null;
+    const encrypted = this.stored.assistant?.apiKeyEncrypted;
+    return encrypted ? decryptSecret(encrypted) : null;
   }
 
   // ─── Sending ──────────────────────────────────────────────────────────────
@@ -205,6 +239,7 @@ class PlatformSettingsService {
       email,
       signupMode: { value: this.signupMode(), source: envSignup ? 'env' : s.signupMode ? 'saved' : 'default' },
       publicUrl: { value: this.publicUrl(), source: envUrl ? 'env' : s.publicUrl ? 'saved' : 'default' },
+      assistant: this.assistant(),
       encryptionKey: encryptionKeySource(),
       platformAdmins: admins.rows,
     };
@@ -239,6 +274,12 @@ class PlatformSettingsService {
     if (parsed.publicUrl !== undefined) {
       if (parsed.publicUrl) next.publicUrl = parsed.publicUrl.replace(/\/$/, '');
       else delete next.publicUrl;
+    }
+    if (parsed.assistant) {
+      const { brain, apiKey, monthlyLimitUsd } = parsed.assistant;
+      const apiKeyEncrypted = apiKey ? encryptSecret(apiKey) : this.stored.assistant?.apiKeyEncrypted;
+      if (brain === 'claude' && !apiKeyEncrypted) throw new PlatformSettingsError('Enter the Claude API key');
+      next.assistant = { brain, monthlyLimitUsd, ...(apiKeyEncrypted ? { apiKeyEncrypted } : {}) };
     }
 
     await pool.query(

@@ -1,0 +1,541 @@
+/*
+ * The Studio assistant's own look (an indigo-violet "aurora", apart from the workspace theme):
+ * the header button, the floating panel and full screen, the header, the welcome, the composer.
+ * Colours come from the --asst-* tokens in styles/tokens.css (light and dark).
+ */
+
+/* ── The button in the app header ── */
+.asst-launch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding: var(--spacing-1) var(--spacing-3);
+  border: var(--border-width-sm) solid color-mix(in srgb, var(--asst-accent) 35%, transparent);
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--asst-accent) 14%, transparent), color-mix(in srgb, var(--asst-accent-3) 12%, transparent));
+  color: var(--asst-accent-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.asst-launch:hover,
+.asst-launch.is-open {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--asst-accent), var(--asst-accent-2));
+  color: var(--asst-on-accent);
+  box-shadow: var(--asst-glow-shadow);
+}
+.asst-launch-dot {
+  position: absolute;
+  top: -0.1875rem;
+  right: -0.1875rem;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  border: var(--border-width-md) solid var(--asst-surface);
+  border-radius: var(--radius-full);
+  background: var(--asst-accent-3);
+  animation: asst-pulse 1.6s ease-in-out infinite;
+}
+.asst-launch-dot.is-waiting {
+  background: var(--asst-warning);
+}
+
+/* ── The assistant itself ── */
+.asst-root {
+  color: var(--asst-text);
+  font-size: var(--font-size-sm);
+  -webkit-font-smoothing: antialiased;
+}
+.asst-root *:focus-visible {
+  outline: var(--border-width-md) solid var(--asst-accent);
+  outline-offset: 2px;
+}
+.asst-root.is-panel {
+  position: fixed;
+  z-index: 950;
+  top: calc(var(--navbar-height) + 0.625rem);
+  right: 0.75rem;
+  /* Above the status bar at the bottom of the window */
+  bottom: calc(var(--control-height-sm) + 0.75rem);
+  width: min(30rem, calc(100vw - 1.5rem));
+  display: flex;
+  overflow: hidden;
+  border: var(--border-width-sm) solid var(--asst-border);
+  border-radius: var(--asst-radius-lg);
+  background:
+    radial-gradient(120% 55% at 100% 0%, var(--asst-glow-1), transparent 62%),
+    radial-gradient(90% 45% at 0% 100%, var(--asst-glow-2), transparent 58%),
+    var(--asst-surface);
+  box-shadow: var(--asst-shadow);
+  animation: asst-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.asst-root.is-full {
+  position: fixed;
+  /* Over everything, the status bar (1100) too */
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  background:
+    radial-gradient(55% 45% at 88% 0%, var(--asst-glow-1), transparent 72%),
+    radial-gradient(45% 45% at 22% 100%, var(--asst-glow-2), transparent 72%),
+    var(--asst-bg);
+  animation: asst-fade 0.2s ease;
+}
+.asst-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Files dragged over the assistant */
+.asst-drop {
+  position: absolute;
+  z-index: 5;
+  inset: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: var(--border-width-md) dashed var(--asst-accent);
+  border-radius: var(--asst-radius-md);
+  background: color-mix(in srgb, var(--asst-accent-soft) 88%, transparent);
+  color: var(--asst-accent-text);
+  font-size: var(--font-size-md);
+  font-weight: 650;
+  pointer-events: none;
+}
+
+/* ── Header ── */
+.asst-header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0.625rem 0.75rem 0.875rem;
+  border-bottom: var(--border-width-sm) solid color-mix(in srgb, var(--asst-border) 75%, transparent);
+}
+.is-full .asst-header {
+  padding: 0.875rem 1.25rem;
+  background: color-mix(in srgb, var(--asst-bg) 55%, transparent);
+  backdrop-filter: blur(14px);
+}
+.is-full .asst-panel-only {
+  display: none;
+}
+.asst-header-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin-left: 0.5rem;
+  line-height: 1.3;
+}
+.is-full .asst-header-title {
+  margin-left: 0;
+}
+.asst-header-title strong {
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asst-header-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--asst-text-muted);
+  font-size: var(--font-size-xs);
+}
+.asst-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: var(--radius-full);
+  background: var(--asst-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--asst-success) 22%, transparent);
+}
+.asst-dot.is-warning {
+  background: var(--asst-warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--asst-warning) 22%, transparent);
+}
+.asst-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border: 0;
+  border-radius: var(--asst-radius-sm);
+  background: transparent;
+  color: var(--asst-text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.asst-icon-btn:hover {
+  background: var(--asst-surface-hover);
+  color: var(--asst-text);
+}
+.asst-icon-btn.is-on {
+  background: var(--asst-accent-soft);
+  color: var(--asst-accent-text);
+}
+
+/* The assistant's mark: a small glowing orb */
+.asst-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--asst-radius-sm);
+  background: conic-gradient(from 210deg, var(--asst-accent), var(--asst-accent-2), var(--asst-accent-3), var(--asst-accent));
+  color: var(--asst-on-accent);
+  box-shadow: var(--asst-glow-shadow);
+}
+.asst-mark-sm {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-full);
+}
+.asst-mark-md {
+  width: 2.125rem;
+  height: 2.125rem;
+}
+.asst-mark-lg {
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: var(--asst-radius-md);
+  animation: asst-float 5s ease-in-out infinite;
+}
+
+.asst-banner {
+  margin: 0.625rem 0.875rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--asst-radius-sm);
+  background: var(--asst-danger-soft);
+  color: var(--asst-danger);
+  font-size: var(--font-size-sm);
+}
+.asst-banner.is-quiet {
+  background: var(--asst-warning-soft);
+  color: var(--asst-warning);
+}
+
+/* ── Conversation area ── */
+.asst-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--asst-border-strong) transparent;
+}
+.asst-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem 0.875rem 1.5rem;
+}
+.is-full .asst-column {
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 2.5rem;
+}
+
+/* ── Welcome ── */
+.asst-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 0.25rem 0.5rem;
+  text-align: center;
+}
+.is-full .asst-welcome {
+  padding-top: 11vh;
+}
+.asst-welcome h2 {
+  margin: 0.75rem 0 0;
+  background: linear-gradient(120deg, var(--asst-text) 15%, var(--asst-accent) 55%, var(--asst-accent-3) 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: var(--font-size-2xl);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.is-full .asst-welcome h2 {
+  font-size: var(--font-size-3xl);
+}
+.asst-welcome p {
+  max-width: 28rem;
+  margin: 0;
+  color: var(--asst-text-muted);
+  line-height: 1.55;
+}
+.asst-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+  width: 100%;
+  margin-top: 1.25rem;
+}
+.is-full .asst-suggestions {
+  max-width: 42rem;
+}
+.asst-suggestion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.625rem;
+  row-gap: 0.125rem;
+  align-items: start;
+  padding: 0.75rem 0.875rem;
+  border: var(--border-width-sm) solid var(--asst-border);
+  border-radius: var(--asst-radius-md);
+  background: color-mix(in srgb, var(--asst-surface) 82%, transparent);
+  color: var(--asst-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.asst-suggestion svg {
+  grid-row: span 2;
+  margin-top: 0.125rem;
+  color: var(--asst-accent);
+}
+.asst-suggestion strong {
+  font-size: var(--font-size-sm);
+  font-weight: 650;
+}
+.asst-suggestion span {
+  color: var(--asst-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+}
+.asst-suggestion:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--asst-accent) 45%, var(--asst-border));
+  box-shadow: var(--asst-shadow-sm);
+}
+
+/* ── Composer ── */
+.asst-composer {
+  padding: 0.5rem 0.875rem 0.875rem;
+}
+.is-full .asst-composer {
+  width: 100%;
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 0.5rem 1.5rem 1.5rem;
+}
+.asst-composer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.4375rem;
+  border: var(--border-width-sm) solid var(--asst-border-strong);
+  border-radius: var(--asst-radius-md);
+  background: var(--asst-surface);
+  box-shadow: var(--asst-shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.asst-composer-box:focus-within {
+  border-color: var(--asst-accent);
+  box-shadow: 0 0 0 4px var(--asst-focus), var(--asst-shadow-sm);
+}
+.asst-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+.asst-attach {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--asst-text-muted);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.asst-attach:hover {
+  background: var(--asst-surface-hover);
+  color: var(--asst-accent-text);
+}
+.asst-composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 13.75rem;
+  padding: 0.4375rem 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--asst-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  resize: none;
+}
+.asst-composer textarea:focus-visible {
+  outline: 0;
+}
+.asst-composer textarea::placeholder {
+  color: var(--asst-text-faint);
+}
+.asst-send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, var(--asst-accent), var(--asst-accent-2));
+  color: var(--asst-on-accent);
+  box-shadow: var(--asst-glow-shadow);
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.asst-send:not(:disabled):hover {
+  transform: scale(1.07);
+}
+.asst-send:disabled {
+  opacity: 0.35;
+  box-shadow: var(--shadow-none);
+  cursor: default;
+}
+.asst-send.is-stop {
+  background: var(--asst-text);
+  color: var(--asst-surface);
+}
+.asst-composer-note {
+  margin: 0.5rem 0.25rem 0;
+  color: var(--asst-text-faint);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  text-align: center;
+}
+.asst-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--asst-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ── Buttons ── */
+.asst-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.875rem;
+  border: var(--border-width-sm) solid transparent;
+  border-radius: var(--asst-radius-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease, background 0.15s ease;
+}
+.asst-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.asst-btn-primary {
+  background: linear-gradient(135deg, var(--asst-accent), var(--asst-accent-2));
+  color: var(--asst-on-accent);
+  box-shadow: var(--asst-glow-shadow);
+}
+.asst-btn-primary:not(:disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+.asst-btn-ghost {
+  border-color: var(--asst-border-strong);
+  background: var(--asst-surface);
+  color: var(--asst-text);
+}
+.asst-btn-ghost:not(:disabled):hover {
+  background: var(--asst-surface-hover);
+}
+
+/* ── Phones: the panel and full screen take the whole window ── */
+@media (max-width: 40rem) {
+  .asst-root.is-panel {
+    z-index: 1200;
+    inset: 0;
+    width: auto;
+    border: 0;
+    border-radius: var(--radius-none);
+  }
+  .asst-root.is-full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .asst-root.is-full .asst-sidebar {
+    display: none;
+  }
+  .is-full .asst-panel-only {
+    display: inline-flex;
+  }
+  .asst-suggestions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Motion ── */
+@keyframes asst-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes asst-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes asst-pulse {
+  50% {
+    transform: scale(1.25);
+    opacity: 0.7;
+  }
+}
+@keyframes asst-float {
+  50% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+@keyframes asst-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.asst-spin {
+  animation: asst-spin 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .asst-root,
+  .asst-root *,
+  .asst-launch-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,229 @@
+/* The saved chats: the sidebar in full screen, or a sheet over the conversation in the panel. */
+
+.asst-sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: var(--border-width-sm) solid var(--asst-border);
+  background: color-mix(in srgb, var(--asst-surface) 68%, transparent);
+  backdrop-filter: blur(18px);
+}
+.asst-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 1rem 1rem 0.25rem;
+  font-size: var(--font-size-md);
+  letter-spacing: -0.01em;
+}
+.asst-sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: asst-fade 0.15s ease;
+}
+
+.asst-history {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.asst-new-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: var(--border-width-sm) solid var(--asst-border-strong);
+  border-radius: var(--asst-radius-sm);
+  background: var(--asst-surface);
+  color: var(--asst-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  box-shadow: var(--asst-shadow-sm);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.asst-new-chat:hover {
+  border-color: var(--asst-accent);
+  color: var(--asst-accent-text);
+}
+.asst-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.625rem;
+  border: var(--border-width-sm) solid transparent;
+  border-radius: var(--asst-radius-sm);
+  background: var(--asst-surface-2);
+  color: var(--asst-text-faint);
+}
+.asst-search:focus-within {
+  border-color: var(--asst-accent);
+}
+.asst-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--asst-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+.asst-search input:focus-visible {
+  outline: 0;
+}
+.asst-history-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--asst-border-strong) transparent;
+}
+.asst-history-group h3 {
+  margin: 0.875rem 0.5rem 0.25rem;
+  color: var(--asst-text-faint);
+  font-size: var(--font-size-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.asst-history-group ul {
+  display: grid;
+  /* A long title is cut short instead of widening the list */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.0625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.asst-history-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border-radius: var(--asst-radius-sm);
+  transition: background 0.12s ease;
+}
+.asst-history-row:hover {
+  background: var(--asst-surface-hover);
+}
+.asst-history-row.is-active {
+  background: var(--asst-accent-soft);
+}
+.asst-history-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--asst-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.asst-history-open svg {
+  flex: none;
+  color: var(--asst-text-faint);
+}
+.asst-history-open .asst-history-pin {
+  color: var(--asst-accent);
+}
+.asst-history-row.is-active .asst-history-open {
+  color: var(--asst-accent-text);
+  font-weight: 600;
+}
+.asst-history-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asst-history-when {
+  flex: none;
+  color: var(--asst-text-faint);
+  font-size: var(--font-size-xs);
+}
+.asst-history-actions {
+  display: none;
+  padding-right: 0.25rem;
+}
+.asst-history-actions .asst-icon-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.asst-history-row:hover .asst-history-actions,
+.asst-history-row:focus-within .asst-history-actions {
+  display: flex;
+}
+.asst-history-row:hover .asst-history-when,
+.asst-history-row:focus-within .asst-history-when {
+  display: none;
+}
+/* Touch screens have no hover: the buttons always show */
+@media (hover: none) {
+  .asst-history-actions {
+    display: flex;
+  }
+  .asst-history-when {
+    display: none;
+  }
+}
+.asst-history-confirm {
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  background: var(--asst-danger-soft);
+  font-size: var(--font-size-xs);
+}
+.asst-history-confirm span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asst-chip {
+  flex: none;
+  padding: 0.25rem 0.5625rem;
+  border: var(--border-width-sm) solid var(--asst-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--asst-surface);
+  color: var(--asst-text);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.asst-chip-danger {
+  border-color: transparent;
+  background: var(--asst-danger);
+  color: var(--asst-on-accent);
+}
+.asst-history-note {
+  margin: 0;
+  padding: 0.75rem 0.5rem;
+  color: var(--asst-text-faint);
+}
+.asst-text-danger {
+  color: var(--asst-danger);
+}
+.asst-history-foot {
+  margin: 0;
+  padding: 0.625rem 0.375rem 0;
+  border-top: var(--border-width-sm) solid var(--asst-border);
+  color: var(--asst-text-faint);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+}

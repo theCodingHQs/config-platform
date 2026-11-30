@@ -8,6 +8,8 @@ import { defaultStorageAdapter } from '../src/db/storage-adapter.js';
 import { pool } from '../src/db/pool.js';
 import { platformSettings } from '../src/platform/platform-settings.js';
 import { workspaceMailer } from '../src/email/workspace-mailer.js';
+import { readAssistantConfig } from '../src/assistant/assistant-config.js';
+import { recordUsage } from '../src/assistant/assistant-usage.js';
 import { createTestSession, cleanupTestUser, type TestSession } from './test-session-helper.js';
 
 describe('Platform setup (server-wide settings for platform admins)', () => {
@@ -16,7 +18,7 @@ describe('Platform setup (server-wide settings for platform admins)', () => {
   const storageKey = `test_${crypto.randomBytes(4).toString('hex')}`;
   let owner: TestSession; // platform admin
   let workspaceOwner: TestSession; // owns a workspace, not the platform
-  const ENV_KEYS = ['RESEND_API_KEY', 'SMTP_URL', 'EMAIL_FROM', 'SIGNUP_MODE', 'PUBLIC_URL', 'APP_URL'] as const;
+  const ENV_KEYS = ['RESEND_API_KEY', 'SMTP_URL', 'EMAIL_FROM', 'SIGNUP_MODE', 'PUBLIC_URL', 'APP_URL', 'ASSISTANT_BRAIN', 'ASSISTANT_ANTHROPIC_API_KEY', 'ANTHROPIC_API_KEY', 'ASSISTANT_MONTHLY_LIMIT_USD'] as const;
   const savedEnv: Record<string, string | undefined> = {};
 
   beforeAll(async () => {
@@ -109,6 +111,48 @@ describe('Platform setup (server-wide settings for platform admins)', () => {
     expect(view.publicUrl).toEqual({ value: 'https://factory.example.org', source: 'saved' });
     expect((await api(owner, 'PUT', '/platform/settings', { publicUrl: 'factory.example.org' })).statusCode).toBe(422);
   }, 60000);
+
+  it('switches the Studio assistant on with a Claude key kept encrypted; the server configuration wins', async () => {
+    const before = JSON.parse((await api(owner, 'GET', '/platform/settings')).body);
+    expect(before.assistant).toEqual({ source: 'default', brain: 'off', hasApiKey: false, monthlyLimitUsd: 25 });
+    expect(readAssistantConfig()).toEqual({ brain: 'off', apiKey: null, monthlyLimitUsd: 25 });
+
+    // Claude needs a key; limits can't be negative
+    expect((await api(owner, 'PUT', '/platform/settings', { assistant: { brain: 'claude', monthlyLimitUsd: 25 } })).statusCode).toBe(422);
+    expect((await api(owner, 'PUT', '/platform/settings', { assistant: { brain: 'claude', apiKey: 'sk-ant-x', monthlyLimitUsd: -1 } })).statusCode).toBe(422);
+
+    const res = await api(owner, 'PUT', '/platform/settings', { assistant: { brain: 'claude', apiKey: 'sk-ant-Secret-123', monthlyLimitUsd: 40 } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).not.toContain('sk-ant-Secret-123');
+    expect(JSON.parse(res.body).assistant).toEqual({ source: 'saved', brain: 'claude', hasApiKey: true, monthlyLimitUsd: 40 });
+    const stored = await pool.query('SELECT value::text AS v FROM public.platform_setting WHERE key = $1', [storageKey]);
+    expect(stored.rows[0].v).not.toContain('sk-ant-Secret-123');
+    expect(readAssistantConfig()).toEqual({ brain: 'claude', apiKey: 'sk-ant-Secret-123', monthlyLimitUsd: 40 });
+
+    // Saving again without a key keeps the stored one
+    await api(owner, 'PUT', '/platform/settings', { assistant: { brain: 'claude', monthlyLimitUsd: 10 } });
+    expect(readAssistantConfig()).toEqual({ brain: 'claude', apiKey: 'sk-ant-Secret-123', monthlyLimitUsd: 10 });
+
+    process.env.ASSISTANT_BRAIN = 'claude';
+    process.env.ASSISTANT_ANTHROPIC_API_KEY = 'sk-ant-from-env';
+    try {
+      const view = JSON.parse((await api(owner, 'GET', '/platform/settings')).body);
+      expect(view.assistant).toEqual({ source: 'env', brain: 'claude', hasApiKey: true, monthlyLimitUsd: 25 });
+      expect(readAssistantConfig().apiKey).toBe('sk-ant-from-env');
+    } finally {
+      delete process.env.ASSISTANT_BRAIN;
+      delete process.env.ASSISTANT_ANTHROPIC_API_KEY;
+    }
+    await api(owner, 'PUT', '/platform/settings', { assistant: { brain: 'off', monthlyLimitUsd: 25 } });
+    expect(readAssistantConfig().brain).toBe('off');
+  }, 60000);
+
+  it("shows platform admins each workspace's assistant spend this month", async () => {
+    await recordUsage(tenantId, { questions: 3, inputTokens: 9000, outputTokens: 300, costUsd: 0.12 });
+    const rows = JSON.parse((await api(owner, 'GET', '/platform/assistant-usage')).body);
+    expect(rows.find((r: any) => r.tenantId === tenantId)).toEqual({ tenantId, workspace: 'Platform Test', questions: 3, costUsd: 0.12 });
+    expect((await api(workspaceOwner, 'GET', '/platform/assistant-usage')).statusCode).toBe(403);
+  });
 
   it('sign-ups can be limited to invitations', async () => {
     await api(owner, 'PUT', '/platform/settings', { signupMode: 'invite_only' });

@@ -50,6 +50,7 @@ import { sharedRoutes } from './shared-library/shared-routes.js';
 import { livePushRoutes } from './live/live-push-routes.js';
 import { agentSocketRoutes } from './live/agents/agent-socket-routes.js';
 import { agentRoutes } from './live/agents/agent-routes.js';
+import { assistantRoutes } from './assistant/assistant-routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -360,6 +361,7 @@ export async function buildServer() {
       await protectedApp.register(agentRoutes);
       await protectedApp.register(visualRoutes);
       await protectedApp.register(sharedRoutes);
+      await protectedApp.register(assistantRoutes);
     });
   }, { prefix: '/api' });
 

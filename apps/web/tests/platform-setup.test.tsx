@@ -7,6 +7,7 @@ import type { PlatformSettingsView } from '@config-platform/schema';
 import { AppBarProvider } from '../src/context/app-bar-context';
 import { AuthContext } from '../src/context/auth-context';
 import * as apiClient from '../src/api/client';
+import * as assistantApi from '../src/assistant/assistant-api';
 import { PlatformSetup } from '../src/studio/PlatformSetup';
 
 const me = { id: 'u1', email: 'owner@factoryapps.io', tenantId: 't1', role: 'owner' as const, isPlatformAdmin: true };
@@ -31,6 +32,7 @@ const baseView: PlatformSettingsView = {
   email: { source: 'default', provider: 'none', hasResendApiKey: false, fromAddress: '', fromName: '' },
   signupMode: { value: 'invite_only', source: 'default' },
   publicUrl: { value: 'http://localhost:3000', source: 'default' },
+  assistant: { source: 'default', brain: 'off', hasApiKey: false, monthlyLimitUsd: 25 },
   encryptionKey: 'file',
   platformAdmins: [{ id: 'u1', email: 'owner@factoryapps.io' }],
 };
@@ -104,5 +106,55 @@ describe('Platform setup screen', () => {
     await waitFor(() => expect(add).toHaveBeenCalledWith('ops@factoryapps.io'));
     expect(await screen.findByText('ops@factoryapps.io')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove ops@factoryapps.io' })).toBeTruthy();
+  });
+
+  it('switches the Studio assistant on with a Claude key, says what is sent to Anthropic, and shows whether Claude answers', async () => {
+    vi.spyOn(apiClient, 'fetchPlatformSettings').mockResolvedValue(baseView);
+    const update = vi.spyOn(apiClient, 'updatePlatformSettings').mockImplementation(async (input: any) => ({
+      ...baseView,
+      assistant: { source: 'saved', brain: input.assistant.brain, hasApiKey: true, monthlyLimitUsd: input.assistant.monthlyLimitUsd },
+    }));
+    const status = vi.spyOn(assistantApi, 'fetchAssistantStatus').mockResolvedValue({ available: true, brain: 'claude', model: 'Claude Opus 5.5', problem: 'Claude refused the API key.' });
+    vi.spyOn(assistantApi, 'fetchAssistantUsage').mockResolvedValue([{ tenantId: 't1', workspace: 'Training Demo', questions: 12, costUsd: 0.4321 }]);
+
+    renderPage();
+    // Off at first: no key field and no notice until Claude is chosen
+    expect(await screen.findByRole('radio', { name: /^Off/ })).toBeTruthy();
+    expect(screen.queryByLabelText('Claude API key')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^Claude/ }));
+    expect(screen.getByText(/sent to Anthropic/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Claude API key'), { target: { value: 'sk-ant-abc' } });
+    fireEvent.change(screen.getByLabelText('Monthly limit per workspace (US $)'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save assistant' }));
+
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][0]).toEqual({ assistant: { brain: 'claude', apiKey: 'sk-ant-abc', monthlyLimitUsd: 40 } });
+    // Saved: the key is only shown as saved, the server checks it, and this month's spend shows
+    await waitFor(() => expect(screen.getByLabelText('Claude API key').getAttribute('placeholder')).toBe('Saved (type to replace)'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Claude refused the API key.');
+    expect(status).toHaveBeenCalled();
+    expect(await screen.findByText('Training Demo')).toBeTruthy();
+    expect(screen.getByText('$0.43')).toBeTruthy();
+  });
+
+  it('rejects a negative limit before saving, and shows the assistant locked when the server sets it', async () => {
+    vi.spyOn(apiClient, 'fetchPlatformSettings').mockResolvedValue({ ...baseView, assistant: { source: 'saved', brain: 'claude', hasApiKey: true, monthlyLimitUsd: 25 } });
+    vi.spyOn(assistantApi, 'fetchAssistantStatus').mockResolvedValue({ available: true, brain: 'claude', model: 'Claude Opus 5.5' });
+    vi.spyOn(assistantApi, 'fetchAssistantUsage').mockResolvedValue([]);
+    const update = vi.spyOn(apiClient, 'updatePlatformSettings');
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/Claude is ready/)).toBeTruthy();
+    expect(screen.getByText('No questions asked this month yet.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Monthly limit per workspace (US $)'), { target: { value: '-5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save assistant' }));
+    await waitFor(() => expect(screen.getByText(/can't be negative/)).toBeTruthy());
+    expect(update).not.toHaveBeenCalled();
+    unmount();
+
+    vi.spyOn(apiClient, 'fetchPlatformSettings').mockResolvedValue({ ...baseView, assistant: { source: 'env', brain: 'claude', hasApiKey: true, monthlyLimitUsd: 50 } });
+    renderPage();
+    expect(await screen.findByText(/ASSISTANT_BRAIN/)).toBeTruthy();
+    expect(screen.getByText('$50.00 a month')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save assistant' })).toBeNull();
   });
 });

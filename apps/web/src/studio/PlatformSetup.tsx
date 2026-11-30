@@ -1,89 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Lock, Mail, Server, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
-import {
-  PlatformSettingsInputSchema,
-  type PlatformEmailProvider,
-  type PlatformSettingsInput,
-  type PlatformSettingsView,
-  type SignupMode,
-} from "@config-platform/schema";
-import {
-  addPlatformAdmin,
-  fetchPlatformSettings,
-  removePlatformAdmin,
-  sendPlatformTestEmail,
-  updatePlatformSettings,
-} from "../api/client";
+import { KeyRound, Mail, Server, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { type PlatformEmailProvider, type PlatformSettingsView, type SignupMode } from "@config-platform/schema";
+import { addPlatformAdmin, fetchPlatformSettings, removePlatformAdmin, sendPlatformTestEmail } from "../api/client";
 import { useStatusNotify } from "../context/app-bar-context";
 import { useAuth } from "../context/auth-context";
 import { TestEmailControl } from "../components/test-email-control";
-
-const PLATFORM_KEY = ["platform-settings"];
-
-const label: React.CSSProperties = { display: "block", fontSize: "var(--font-size-sm)", fontWeight: 600, marginBottom: "var(--space-1)" };
-const hint: React.CSSProperties = { margin: "var(--space-1) 0 0", fontSize: "var(--font-size-xs)", color: "var(--text-muted)" };
-
-function Section({ icon, title, intro, children }: { icon: React.ReactNode; title: string; intro: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section
-      style={{
-        border: "var(--border-width) solid var(--border)",
-        borderRadius: "var(--radius-surface)",
-        background: "var(--surface)",
-        padding: "var(--space-5)",
-        display: "flex",
-        flexDirection: "column",
-        gap: "var(--space-4)",
-      }}
-    >
-      <div>
-        <h2 style={{ margin: 0, fontSize: "var(--font-size-lg)", fontWeight: 600, display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          {icon} {title}
-        </h2>
-        <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>{intro}</p>
-      </div>
-      {/* The card spans the screen like the other Studio screens; its form stays a readable width */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", maxWidth: "52rem" }}>{children}</div>
-    </section>
-  );
-}
-
-/** Shown instead of a control when the server's configuration sets the value */
-function LockedByServer({ what }: { what: string }) {
-  return (
-    <p role="note" style={{ margin: 0, display: "flex", gap: "var(--space-2)", alignItems: "flex-start", fontSize: "var(--font-size-sm)", padding: "var(--space-2) var(--space-3)", background: "var(--surface-subtle)", borderRadius: "var(--radius-control)" }}>
-      <Lock size="1.1em" style={{ flexShrink: 0, marginTop: "0.1em", color: "var(--text-muted)" }} />
-      <span>
-        Set by the server's configuration ({what}), which takes priority over this screen. Change it where the server is hosted, or
-        remove it there to manage it here.
-      </span>
-    </p>
-  );
-}
-
-function RadioCard({ name, checked, disabled, onChange, title, body }: { name: string; checked: boolean; disabled?: boolean; onChange: () => void; title: string; body: React.ReactNode }) {
-  return (
-    <label
-      style={{
-        display: "flex",
-        gap: "var(--space-3)",
-        alignItems: "flex-start",
-        padding: "var(--space-3) var(--space-4)",
-        border: `var(--border-width) solid ${checked ? "var(--accent)" : "var(--border)"}`,
-        borderRadius: "var(--radius-surface)",
-        background: checked ? "var(--accent-subtle)" : "var(--surface)",
-        cursor: disabled ? "default" : "pointer",
-      }}
-    >
-      <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} style={{ marginTop: "0.2em" }} />
-      <span>
-        <span style={{ display: "block", fontWeight: 600 }}>{title}</span>
-        <span style={{ display: "block", fontSize: "var(--font-size-sm)", color: "var(--text-muted)", marginTop: "var(--space-1)" }}>{body}</span>
-      </span>
-    </label>
-  );
-}
+import { hint, label, LockedByServer, PLATFORM_KEY, RadioCard, Section, useSave } from "./platform-setup-parts";
+import { PlatformAssistantSection } from "./PlatformAssistantSection";
 
 /** Studio → Platform: settings for the whole server (every workspace), for platform admins. */
 export function PlatformSetup() {
@@ -104,6 +28,7 @@ export function PlatformSetup() {
       </div>
       <EmailServiceSection view={view} />
       <AccessSection view={view} />
+      <PlatformAssistantSection view={view} />
       <OwnersSection view={view} />
       <p style={{ ...hint, display: "flex", gap: "var(--space-2)", alignItems: "flex-start" }}>
         <KeyRound size="1.2em" style={{ flexShrink: 0 }} />
@@ -113,23 +38,6 @@ export function PlatformSetup() {
       </p>
     </div>
   );
-}
-
-function useSave() {
-  const queryClient = useQueryClient();
-  const notify = useStatusNotify();
-  return useMutation({
-    mutationFn: (input: PlatformSettingsInput) => {
-      const parsed = PlatformSettingsInputSchema.safeParse(input);
-      if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join("; "));
-      return updatePlatformSettings(parsed.data);
-    },
-    onSuccess: (next) => {
-      queryClient.setQueryData(PLATFORM_KEY, next);
-      notify("success", "Platform setup saved.");
-    },
-    onError: (err: Error) => notify("error", err.message),
-  });
 }
 
 function EmailServiceSection({ view }: { view: PlatformSettingsView }) {

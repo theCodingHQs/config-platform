@@ -3,6 +3,7 @@
  * on the Platform setup screen. A value set in the server's environment wins and is shown locked.
  */
 import { z } from 'zod';
+import { AssistantBrainSchema, type AssistantBrain } from './assistant.js';
 
 export const SIGNUP_MODES = ['open', 'invite_only'] as const;
 export type SignupMode = (typeof SIGNUP_MODES)[number];
@@ -18,6 +19,19 @@ export const PlatformSmtpSchema = z.object({
   /** Write-only: left out keeps the stored password */
   password: z.string().max(1024).optional(),
 });
+
+/** A workspace's assistant budget when none is chosen (US dollars per month) */
+export const DEFAULT_ASSISTANT_MONTHLY_LIMIT_USD = 25;
+
+/** The Studio assistant for every workspace: off, or Claude on the server's own Claude account */
+export const PlatformAssistantSchema = z.object({
+  brain: AssistantBrainSchema,
+  /** Write-only: left out keeps the stored key */
+  apiKey: z.string().trim().max(512).optional(),
+  /** Most each workspace may spend on the assistant in a calendar month (US dollars); 0 = no limit */
+  monthlyLimitUsd: z.number().min(0, "The monthly limit can't be negative").max(100_000),
+});
+export type PlatformAssistantInput = z.infer<typeof PlatformAssistantSchema>;
 
 export const PlatformSettingsInputSchema = z
   .object({
@@ -42,8 +56,17 @@ export const PlatformSettingsInputSchema = z
       .max(255)
       .refine((v) => v === '' || /^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(v), 'Website address must start with http:// or https://')
       .optional(),
+    assistant: PlatformAssistantSchema.optional(),
   });
 export type PlatformSettingsInput = z.infer<typeof PlatformSettingsInputSchema>;
+
+/** The assistant as Platform setup shows it: the key only as "is one stored" */
+export interface PlatformAssistantView {
+  source: 'saved' | 'env' | 'default';
+  brain: AssistantBrain;
+  hasApiKey: boolean;
+  monthlyLimitUsd: number;
+}
 
 /** A setting's value and where it comes from: the screen ('saved'), the environment, or the default */
 export interface PlatformSettingSource<T> {
@@ -63,6 +86,7 @@ export interface PlatformSettingsView {
   };
   signupMode: PlatformSettingSource<SignupMode>;
   publicUrl: PlatformSettingSource<string>;
+  assistant: PlatformAssistantView;
   /** Where the key that encrypts stored passwords comes from */
   encryptionKey: 'env' | 'file';
   platformAdmins: Array<{ id: string; email: string }>;

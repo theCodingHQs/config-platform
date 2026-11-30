@@ -359,3 +359,108 @@
     --vis-guide: #fb7185;
   }
 }
+
+/* =========================================================================
+   Studio assistant: its own look (an indigo-violet "aurora"), apart from the workspace theme,
+   in light and dark. Only assistant/*.css uses these.
+   ========================================================================= */
+:root,
+[data-theme="light"] {
+  --asst-bg: #f7f6fd;
+  --asst-glow-1: #e4dcff;
+  --asst-glow-2: #d9efff;
+  --asst-surface: #ffffff;
+  --asst-surface-2: #f2f0fa;
+  --asst-surface-hover: #ebe8f7;
+  --asst-border: #e5e2f2;
+  --asst-border-strong: #cfc8ee;
+  --asst-text: #18152c;
+  --asst-text-muted: #66627f;
+  --asst-text-faint: #9a96b2;
+  --asst-accent: #6d4aff;
+  --asst-accent-2: #3d7bff;
+  --asst-accent-3: #16b8d6;
+  --asst-accent-soft: #eee9ff;
+  --asst-accent-text: #5631f0;
+  --asst-on-accent: #ffffff;
+  --asst-success: #11935a;
+  --asst-success-soft: #e3f7ec;
+  --asst-danger: #df3b45;
+  --asst-danger-soft: #fdeced;
+  --asst-warning: #c26a00;
+  --asst-warning-soft: #fff3df;
+  --asst-code-bg: #efecfb;
+  --asst-focus: rgba(109, 74, 255, 0.3);
+  --asst-scrim: rgba(20, 14, 48, 0.32);
+  --asst-shadow: 0 28px 70px -28px rgba(46, 24, 140, 0.45), 0 4px 14px -6px rgba(24, 12, 70, 0.14);
+  --asst-shadow-sm: 0 1px 2px rgba(24, 12, 70, 0.06), 0 6px 16px -8px rgba(46, 24, 140, 0.22);
+  --asst-glow-shadow: 0 8px 24px -8px rgba(109, 74, 255, 0.55);
+  --asst-radius-lg: 22px;
+  --asst-radius-md: 16px;
+  --asst-radius-sm: 11px;
+}
+
+[data-theme="dark"] {
+  --asst-bg: #0d0c16;
+  --asst-glow-1: #2b1f63;
+  --asst-glow-2: #0e2d44;
+  --asst-surface: #16141f;
+  --asst-surface-2: #1d1b2a;
+  --asst-surface-hover: #262337;
+  --asst-border: #2a2740;
+  --asst-border-strong: #3b3659;
+  --asst-text: #eceaf6;
+  --asst-text-muted: #a29eba;
+  --asst-text-faint: #6e6a89;
+  --asst-accent: #8a6cff;
+  --asst-accent-2: #5b9bff;
+  --asst-accent-3: #2fd3ee;
+  --asst-accent-soft: #241e42;
+  --asst-accent-text: #b8a7ff;
+  --asst-success: #3fcf8e;
+  --asst-success-soft: #0f2a1f;
+  --asst-danger: #ff6b72;
+  --asst-danger-soft: #2e1519;
+  --asst-warning: #f5a524;
+  --asst-warning-soft: #2d2212;
+  --asst-code-bg: #221f34;
+  --asst-focus: rgba(138, 108, 255, 0.45);
+  --asst-scrim: rgba(0, 0, 0, 0.55);
+  --asst-shadow: 0 30px 90px -24px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(138, 108, 255, 0.1);
+  --asst-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+  --asst-glow-shadow: 0 8px 28px -8px rgba(138, 108, 255, 0.7);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]),
+  [data-theme="system"] {
+    --asst-bg: #0d0c16;
+    --asst-glow-1: #2b1f63;
+    --asst-glow-2: #0e2d44;
+    --asst-surface: #16141f;
+    --asst-surface-2: #1d1b2a;
+    --asst-surface-hover: #262337;
+    --asst-border: #2a2740;
+    --asst-border-strong: #3b3659;
+    --asst-text: #eceaf6;
+    --asst-text-muted: #a29eba;
+    --asst-text-faint: #6e6a89;
+    --asst-accent: #8a6cff;
+    --asst-accent-2: #5b9bff;
+    --asst-accent-3: #2fd3ee;
+    --asst-accent-soft: #241e42;
+    --asst-accent-text: #b8a7ff;
+    --asst-success: #3fcf8e;
+    --asst-success-soft: #0f2a1f;
+    --asst-danger: #ff6b72;
+    --asst-danger-soft: #2e1519;
+    --asst-warning: #f5a524;
+    --asst-warning-soft: #2d2212;
+    --asst-code-bg: #221f34;
+    --asst-focus: rgba(138, 108, 255, 0.45);
+    --asst-scrim: rgba(0, 0, 0, 0.55);
+    --asst-shadow: 0 30px 90px -24px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(138, 108, 255, 0.1);
+    --asst-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+    --asst-glow-shadow: 0 8px 28px -8px rgba(138, 108, 255, 0.7);
+  }
+}

@@ -26,3 +26,5 @@ export * from './platform-settings.js';
 export * from './live/index.js';
 export * from './visuals/index.js';
 export * from './shared-library.js';
+export * from './assistant.js';
+export * from './assistant-chats.js';

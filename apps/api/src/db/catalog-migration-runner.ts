@@ -695,6 +695,96 @@ export const catalogMigrations: CatalogMigration[] = [
       `);
     },
   },
+  {
+    version: 30,
+    name: '030_assistant_usage',
+    up: async (client: PoolClient) => {
+      // What the Studio assistant cost each workspace per month (Claude charges per token), so
+      // a monthly limit can be kept and platform admins see where the money goes
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.assistant_usage (
+          tenant_id VARCHAR(64) NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+          month CHAR(7) NOT NULL,
+          questions INT NOT NULL DEFAULT 0,
+          input_tokens BIGINT NOT NULL DEFAULT 0,
+          output_tokens BIGINT NOT NULL DEFAULT 0,
+          cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (tenant_id, month)
+        );
+      `);
+    },
+  },
+  {
+    version: 31,
+    name: '031_assistant_proposal',
+    up: async (client: PoolClient) => {
+      // Changes the Studio assistant proposed, the person's answer, and what applying them did.
+      // In the database (not memory) so "Apply" works whichever app server it reaches, and so
+      // there is a record of everything the assistant changed.
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.assistant_proposal (
+          id VARCHAR(32) PRIMARY KEY,
+          tenant_id VARCHAR(64) NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+          user_id VARCHAR(64) REFERENCES public.app_user(id) ON DELETE SET NULL,
+          title TEXT NOT NULL,
+          changes JSONB NOT NULL,
+          status VARCHAR(16) NOT NULL DEFAULT 'pending',
+          results JSONB,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          decided_at TIMESTAMPTZ,
+          finished_at TIMESTAMPTZ
+        );
+        CREATE INDEX IF NOT EXISTS assistant_proposal_tenant_created ON public.assistant_proposal (tenant_id, created_at DESC);
+      `);
+    },
+  },
+  {
+    version: 32,
+    name: '032_assistant_chat',
+    up: async (client: PoolClient) => {
+      // Each person's saved assistant chats in a workspace, so a chat survives closing the panel
+      // and older ones can be opened again; the latest few are kept, pinned ones always
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.assistant_chat (
+          id VARCHAR(40) PRIMARY KEY,
+          tenant_id VARCHAR(64) NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+          user_id VARCHAR(64) NOT NULL REFERENCES public.app_user(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          turns JSONB NOT NULL,
+          pinned BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS assistant_chat_owner_updated ON public.assistant_chat (tenant_id, user_id, updated_at DESC);
+      `);
+    },
+  },
+  {
+    version: 33,
+    name: '033_assistant_file',
+    up: async (client: PoolClient) => {
+      // Files a person gave the assistant for reference, kept with their chat: images and PDFs
+      // as they came, spreadsheets and text files as the text the assistant reads
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.assistant_file (
+          id VARCHAR(40) PRIMARY KEY,
+          tenant_id VARCHAR(64) NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+          user_id VARCHAR(64) NOT NULL REFERENCES public.app_user(id) ON DELETE CASCADE,
+          chat_id VARCHAR(40) NOT NULL,
+          name TEXT NOT NULL,
+          kind VARCHAR(10) NOT NULL,
+          media_type VARCHAR(100) NOT NULL,
+          size INT NOT NULL,
+          data BYTEA,
+          text TEXT,
+          note TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS assistant_file_owner_chat ON public.assistant_file (tenant_id, user_id, chat_id);
+      `);
+    },
+  },
 ];
 
 /**

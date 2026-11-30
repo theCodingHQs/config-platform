@@ -25,6 +25,7 @@ import { AuthProvider, useAuth, usePageUser } from "./context/auth-context";
 import { renderNode } from "./renderer/render-node";
 import { isPageLink, resolvePageLink } from "./renderer/page-link";
 import { SidebarFavorites } from "./favorites/SidebarFavorites";
+import { AssistantButton } from "./assistant/AssistantButton";
 const EntityManager = React.lazy(() =>
   import("./studio/EntityManager").then((m) => ({ default: m.EntityManager }))
 );
@@ -787,6 +788,8 @@ function AppContent({ user }: { user: CurrentUser }) {
               gap: "var(--spacing-3)",
             }}
           >
+            <AssistantButton />
+
             <WorkspaceSwitcher
               currentTenantId={user.tenantId}
               defaultName={user.tenantName}

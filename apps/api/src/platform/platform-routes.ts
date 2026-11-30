@@ -3,6 +3,7 @@ import { z, ZodError } from 'zod';
 import { csrfCheckHook } from '../auth/session-middleware.js';
 import { auditLogService } from '../audit/audit-service.js';
 import { platformSettings, PlatformSettingsError } from './platform-settings.js';
+import { monthUsage } from '../assistant/assistant-usage.js';
 
 /** The address a test email goes to: the one typed on the screen, else the signed-in person */
 export function testRecipient(req: FastifyRequest): string | null {
@@ -40,6 +41,9 @@ export async function platformRoutes(fastify: FastifyInstance) {
     });
 
   fastify.get('/platform/settings', { preHandler: requireOwner }, async () => platformSettings.view());
+
+  /** What the Studio assistant cost each workspace this month (estimated) */
+  fastify.get('/platform/assistant-usage', { preHandler: requireOwner }, async () => monthUsage());
 
   fastify.put('/platform/settings', { preHandler: [csrfCheckHook, requireOwner] }, async (req, reply) => {
     try {
