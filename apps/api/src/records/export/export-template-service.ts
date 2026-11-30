@@ -248,6 +248,11 @@ export class ExportTemplateService {
           if (f.name) fieldSet.add(f.name);
           if (f.fieldPath) fieldSet.add(f.fieldPath);
         }
+        // A grouped dataset's rows are keyed by its groupBy paths too, so a chart may use one as its
+        // category (the Summary starter's charts do)
+        for (const g of ds.groupBy || []) {
+          if (g?.fieldPath) fieldSet.add(g.fieldPath);
+        }
 
         // 4. Collect aggregates
         for (const a of ds.aggregates || []) {

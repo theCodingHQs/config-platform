@@ -10,7 +10,10 @@ import {
   buildEChartsOption,
   migrateGridTemplateToV3,
   CHART_LIMITS,
+  GRID_STARTER_TEMPLATES,
+  buildGridStarterTemplate,
 } from '@config-platform/schema';
+import { exportTemplateService } from '../src/records/export/export-template-service.js';
 import { chartRenderer, assertSvgScriptFree } from '../src/records/export/chart-renderer.js';
 import { chartDataExtractor } from '../src/records/export/chart-data-extractor.js';
 import { gridHydrator } from '../src/records/export/grid-hydrator.js';
@@ -773,5 +776,28 @@ describe('Phase A: Charts in Grid Templates (Server & Schema Engine)', () => {
     expect(readWb.getWorksheet('10-Chart Dashboard')).toBeDefined();
     const zip = await JSZip.loadAsync(buffer);
     expect(Object.keys(zip.files).filter((f) => /^xl\/charts\/chart\d+\.xml$/.test(f))).toHaveLength(10);
+  });
+
+  it('11. every Excel starter passes the save checks, including charts whose category is a grouping', async () => {
+    const entity = {
+      id: salesEntityId,
+      name: 'sales',
+      label: 'Sales Orders',
+      fields: [
+        { id: fRegionId, name: 'region', type: 'text' },
+        { id: fAmountId, name: 'amount', type: 'number' },
+      ],
+    };
+    const summary = buildGridStarterTemplate(entity, 'summary');
+    // The summary's charts use a grouping that isn't among the dataset's fields
+    const grouped = summary.charts!.filter((c) => {
+      const ds = summary.datasets!.find((d) => c.source.kind === 'dataset' && d.id === c.source.datasetId);
+      const category = c.source.kind === 'dataset' ? (typeof c.source.category === 'string' ? c.source.category : c.source.category.fieldId) : '';
+      return ds?.groupBy?.some((g) => g.fieldPath === category) && !ds.fields.some((f) => [f.id, f.name, f.fieldPath].includes(category));
+    });
+    expect(grouped.length).toBeGreaterThan(0);
+    for (const starter of GRID_STARTER_TEMPLATES) {
+      await expect(exportTemplateService.validateGridBindings(tenantId, buildGridStarterTemplate(entity, starter.id))).resolves.toBeUndefined();
+    }
   });
 });
