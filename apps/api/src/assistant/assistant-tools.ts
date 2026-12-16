@@ -5,10 +5,11 @@
  * outside their roles stay out of reach).
  */
 import type { ErdTable } from '@config-platform/schema';
-import type { BrainTool, JsonSchemaObject } from './brain.js';
+import type { BrainImage, BrainTool, JsonSchemaObject } from './brain.js';
 import { MANUAL_TOPIC_NAMES, readManual } from './app-manual.js';
 import { compactJson } from './compact.js';
 import type { Propose } from './proposal-flow.js';
+import type { Preview } from './preview-flow.js';
 
 /** A GET request to the app's own API as the person asking (`path` starts after /api) */
 export type ApiGet = (path: string, query?: Record<string, string>) => Promise<{ status: number; body: any }>;
@@ -19,12 +20,20 @@ export interface ToolContext {
   entities(): Promise<ErdTable[]>;
   /** Shows changes to the person and applies them if they say so; says what happened */
   propose?: Propose;
+  /** Has the person's browser draw a visual and returns the picture */
+  preview?: Preview;
+}
+
+/** What an action hands back: text, and sometimes pictures for the brain to look at */
+export interface ToolOutput {
+  text: string;
+  images?: BrainImage[];
 }
 
 export interface AssistantTool extends BrainTool {
   /** The progress line shown while it runs, e.g. "Counting Orders" */
   describe(args: Record<string, any>): string;
-  run(args: Record<string, any>, ctx: ToolContext): Promise<string>;
+  run(args: Record<string, any>, ctx: ToolContext): Promise<string | ToolOutput>;
   /** Longest result passed back to the brain (default 8,000 characters) */
   maxResultChars?: number;
 }
@@ -301,10 +310,11 @@ export const ASSISTANT_TOOLS: AssistantTool[] = [
 ];
 
 /** A fresh context for one question: entities are read once and shared by every action */
-export function toolContext(get: ApiGet, propose?: Propose): ToolContext {
+export function toolContext(get: ApiGet, propose?: Propose, preview?: Preview): ToolContext {
   let entities: Promise<ErdTable[]> | null = null;
   return {
     get,
+    ...(preview && { preview }),
     entities: () => (entities ??= get('/schema/entities').then((res) => ok(res, 'listing entities') as ErdTable[])),
     ...(propose && {
       propose: async (title: string, changes: Parameters<Propose>[1]) => {

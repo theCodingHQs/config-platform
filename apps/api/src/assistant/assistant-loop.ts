@@ -7,7 +7,7 @@
  * Claude checks that, and it keeps its prompt cache valid.
  */
 import type { AssistantEvent, AssistantMessage } from '@config-platform/schema';
-import { BrainError, type Brain, type BrainAttachment, type BrainMessage, type BrainToolCall, type BrainUsage } from './brain.js';
+import { BrainError, type Brain, type BrainAttachment, type BrainImage, type BrainMessage, type BrainToolCall, type BrainUsage } from './brain.js';
 import type { AssistantTool, ToolContext } from './assistant-tools.js';
 
 export interface AssistantRun {
@@ -52,14 +52,16 @@ function addNote(history: BrainMessage[], note: string): void {
 }
 
 /** Runs one action the brain asked for; failures become a message the brain can read */
-async function runAction(call: BrainToolCall, run: AssistantRun): Promise<string> {
+async function runAction(call: BrainToolCall, run: AssistantRun): Promise<{ text: string; images?: BrainImage[] }> {
   const tool = run.tools.find((t) => t.name === call.name);
-  if (!tool) return `There is no action "${call.name}". Actions: ${run.tools.map((t) => t.name).join(', ')}.`;
+  if (!tool) return { text: `There is no action "${call.name}". Actions: ${run.tools.map((t) => t.name).join(', ')}.` };
   run.emit({ type: 'step', text: tool.describe(call.arguments) });
   try {
-    return (await tool.run(call.arguments, run.ctx)).slice(0, tool.maxResultChars ?? MAX_RESULT_CHARS);
+    const out = await tool.run(call.arguments, run.ctx);
+    const { text, images } = typeof out === 'string' ? { text: out, images: undefined } : out;
+    return { text: text.slice(0, tool.maxResultChars ?? MAX_RESULT_CHARS), ...(images?.length ? { images } : {}) };
   } catch (err) {
-    return `That didn't work: ${err instanceof Error ? err.message : String(err)}`;
+    return { text: `That didn't work: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
 
@@ -78,7 +80,8 @@ function retryCompactly(run: AssistantRun, history: BrainMessage[], cutOffBefore
 async function runActions(calls: BrainToolCall[], run: AssistantRun, history: BrainMessage[]): Promise<void> {
   for (const call of calls) {
     if (run.signal.aborted) return;
-    history.push({ role: 'tool', name: call.name, callId: call.id, content: await runAction(call, run) });
+    const { text, images } = await runAction(call, run);
+    history.push({ role: 'tool', name: call.name, callId: call.id, content: text, ...(images ? { images } : {}) });
   }
 }
 

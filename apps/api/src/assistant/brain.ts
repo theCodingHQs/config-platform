@@ -35,12 +35,19 @@ export type BrainAttachment =
   /** A picture or PDF on the web, from a link in the question (the brain's service fetches it) */
   | { kind: 'link'; url: string; pdf: boolean };
 
+/** A picture an action hands back for the brain to look at (e.g. a drawing it asked to see) */
+export interface BrainImage {
+  mediaType: 'image/png' | 'image/jpeg';
+  /** base64 */
+  data: string;
+}
+
 export type BrainMessage =
   | { role: 'system'; content: string }
   | { role: 'user'; content: string; attachments?: BrainAttachment[] }
   /** `raw` is the brain's own reply as it came, sent back unchanged on the next turn */
   | { role: 'assistant'; content: string; toolCalls?: BrainToolCall[]; raw?: unknown }
-  | { role: 'tool'; name: string; content: string; callId?: string };
+  | { role: 'tool'; name: string; content: string; callId?: string; images?: BrainImage[] };
 
 /** What one turn used, for the workspace's monthly budget */
 export interface BrainUsage {

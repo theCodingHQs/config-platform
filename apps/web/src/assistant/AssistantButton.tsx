@@ -16,6 +16,9 @@ import { useAssistantChat } from "./use-assistant-chat";
 import { useChatSaving } from "./use-chat-saving";
 import { AssistantPanel } from "./AssistantPanel";
 import type { AssistantView } from "./PanelHeader";
+import type { AssistantPreviewRequest } from "@config-platform/schema";
+import { PreviewStage, seedSymbols } from "./preview/PreviewStage";
+import { visualKey } from "../visuals/visuals-api";
 
 export const ASSISTANT_STATUS_KEY = ["assistant-status"];
 const VIEW_KEY = "assistant-view";
@@ -41,11 +44,34 @@ export function AssistantButton() {
     refetchOnWindowFocus: false,
     retry: false,
   });
+  // Drawings the assistant wants to see, drawn one at a time out of sight (its unsaved symbols first)
+  const [previews, setPreviews] = useState<AssistantPreviewRequest[]>([]);
+  const queue = useRef<AssistantPreviewRequest[]>([]);
+  const onPreview = useCallback(
+    (request: AssistantPreviewRequest) => {
+      seedSymbols(queryClient, request);
+      queue.current = [...queue.current, request];
+      setPreviews(queue.current);
+    },
+    [queryClient],
+  );
   // After changes are applied, every screen reads its data again and shows them
-  const chat = useAssistantChat(pathname, undefined, { onChanged: () => void queryClient.invalidateQueries() });
+  const onChanged = useCallback(() => void queryClient.invalidateQueries(), [queryClient]);
+  const chat = useAssistantChat(pathname, undefined, { onChanged, onPreview });
   const saving = useChatSaving(chat.chatId, chat.turns);
-  const { openChat } = chat;
+  const { openChat, addPreview } = chat;
   const { opened } = saving;
+  const previewDone = useCallback(
+    (id: string, picture?: string) => {
+      const done = queue.current.find((r) => r.id === id);
+      queue.current = queue.current.filter((r) => r.id !== id);
+      setPreviews(queue.current);
+      // The unsaved symbols were only for this picture
+      for (const s of done?.symbols ?? []) queryClient.removeQueries({ queryKey: visualKey(s.ref), exact: true });
+      if (picture) addPreview(picture);
+    },
+    [queryClient, addPreview],
+  );
 
   const openSaved = useCallback(
     async (id: string, quiet = false) => {
@@ -87,6 +113,7 @@ export function AssistantButton() {
   const activity = !open && (chat.busy || waiting);
   return (
     <>
+      <PreviewStage queue={previews} onDone={previewDone} />
       <button
         type="button"
         className={`asst-launch${open ? " is-open" : ""}`}

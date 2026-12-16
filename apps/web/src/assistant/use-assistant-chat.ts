@@ -5,7 +5,7 @@
  * header button, so closing the panel keeps the chat (and an answer still being written).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AssistantAttachment, AssistantChangeResult, AssistantEvent, AssistantProposalStatus, AssistantProposalView } from "@config-platform/schema";
+import type { AssistantAttachment, AssistantChangeResult, AssistantEvent, AssistantPreviewRequest, AssistantProposalStatus, AssistantProposalView } from "@config-platform/schema";
 import { askAssistant, decideProposal } from "./assistant-api";
 import { newChatId } from "./assistant-chats-api";
 import { settle } from "./chat-storage";
@@ -32,6 +32,8 @@ export interface ChatTurn {
   proposals: Record<string, ProposalState>;
   /** Files that came with a question */
   attachments?: AssistantAttachment[];
+  /** Pictures of drawings the assistant looked at (data URLs; not saved with the chat) */
+  previews?: string[];
   error?: string;
   /** Still being written */
   pending?: boolean;
@@ -46,6 +48,8 @@ export interface ChatOptions {
   decide?: Decide;
   /** Called after changes were applied, so the screens show them */
   onChanged?: () => void;
+  /** The assistant wants to see a drawing: draw it and send the picture back */
+  onPreview?: (request: AssistantPreviewRequest) => void;
 }
 
 /** The question sent when someone sends files without writing anything */
@@ -69,7 +73,7 @@ export function useAssistantChat(screen: string, ask: Ask = askAssistant, option
   /** Raised when another chat is shown, so a stopped answer can't write into it */
   const generation = useRef(0);
   const busy = turns.some((t) => t.pending);
-  const { decide = decideProposal, onChanged } = options;
+  const { decide = decideProposal, onChanged, onPreview } = options;
 
   const updateLast = (change: (turn: ChatTurn) => ChatTurn) =>
     setTurns((all) => {
@@ -110,6 +114,9 @@ export function useAssistantChat(screen: string, ask: Ask = askAssistant, option
             updateProposal(event.id, (p) => ({ ...p, status: event.status, results: event.results, sending: false }));
             if (event.status === "applied" || event.status === "failed") onChanged?.();
             return;
+          case "preview":
+            onPreview?.(event.request);
+            return;
           default:
             return; // "ping" keeps the connection open; "done" needs nothing
         }
@@ -126,8 +133,13 @@ export function useAssistantChat(screen: string, ask: Ask = askAssistant, option
         update((t) => settle({ ...t, pending: false, stopped: controller.signal.aborted }));
       }
     },
-    [turns, screen, ask, onChanged],
+    [turns, screen, ask, onChanged, onPreview],
   );
+
+  /** A picture of a drawing the assistant looked at, shown with the answer being written */
+  const addPreview = useCallback((picture: string) => {
+    updateLast((t) => (t.role === "assistant" && t.pending ? { ...t, previews: [...(t.previews ?? []), picture] } : t));
+  }, []);
 
   /** The person applies or declines a proposal */
   const answer = useCallback(
@@ -161,7 +173,7 @@ export function useAssistantChat(screen: string, ask: Ask = askAssistant, option
   // Leaving the app stops an answer that is still being written (closing the panel doesn't)
   useEffect(() => () => running.current?.abort(), []);
 
-  return { chatId, turns, busy, send, answer, stop, newChat, openChat };
+  return { chatId, turns, busy, send, answer, stop, newChat, openChat, addPreview };
 }
 
 export type AssistantChatState = ReturnType<typeof useAssistantChat>;

@@ -784,6 +784,28 @@ export const catalogMigrations: CatalogMigration[] = [
       `);
     },
   },
+  {
+    version: 34,
+    name: '034_assistant_preview',
+    up: async (client: PoolClient) => {
+      // Pictures of drawings the assistant asked to see: the person's browser draws the visual and
+      // sends the picture back. In the database so it reaches whichever app server is waiting;
+      // each row is removed once the assistant has it.
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.assistant_preview (
+          id VARCHAR(64) PRIMARY KEY,
+          tenant_id VARCHAR(64) NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+          user_id VARCHAR(64) NOT NULL REFERENCES public.app_user(id) ON DELETE CASCADE,
+          status VARCHAR(16) NOT NULL DEFAULT 'pending',
+          image BYTEA,
+          note VARCHAR(300),
+          error VARCHAR(500),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS assistant_preview_created ON public.assistant_preview (created_at);
+      `);
+    },
+  },
 ];
 
 /**

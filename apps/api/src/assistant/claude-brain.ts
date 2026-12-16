@@ -38,8 +38,11 @@ export function toClaudeMessages(messages: BrainMessage[]): { system?: string; m
       const content = (m.raw as Anthropic.Beta.BetaContentBlockParam[] | undefined) ?? (m.content ? [{ type: 'text' as const, text: m.content }] : null);
       if (content) out.push({ role: 'assistant', content });
     } else if (m.role === 'tool') {
-      // Every result for one reply goes back together, in one user message
-      const result: ToolResult = { type: 'tool_result', tool_use_id: m.callId ?? '', content: m.content };
+      // Every result for one reply goes back together, in one user message; pictures go inside it
+      const content: ToolResult['content'] = m.images?.length
+        ? [{ type: 'text', text: m.content }, ...m.images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } }))]
+        : m.content;
+      const result: ToolResult = { type: 'tool_result', tool_use_id: m.callId ?? '', content };
       const last = out.at(-1);
       if (last?.role === 'user' && Array.isArray(last.content) && last.content.every((b) => b.type === 'tool_result')) last.content.push(result);
       else out.push({ role: 'user', content: [result] });

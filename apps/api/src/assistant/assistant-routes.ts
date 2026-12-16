@@ -30,6 +30,10 @@ import type { ApiCall } from './apply-changes.js';
 import { chatHistoryRoutes } from './chat-history-routes.js';
 import { attachmentRoutes } from './attachment-routes.js';
 import { withAttachments } from './question-attachments.js';
+import { previewer } from './preview-flow.js';
+import { previewStore } from './preview-store.js';
+import { previewRoutes } from './preview-routes.js';
+import { PREVIEW_TOOL } from './preview-tool.js';
 
 const NO_KEY = 'No Claude API key is set. A platform admin can add it under Studio → Platform → Studio assistant.';
 /** Most one question may spend (US dollars), so a long building task can't run away with the budget */
@@ -89,6 +93,7 @@ const refuse = (status: number, message: string) => ({ statusCode: status, error
 export async function assistantRoutes(fastify: FastifyInstance) {
   await chatHistoryRoutes(fastify);
   await attachmentRoutes(fastify);
+  await previewRoutes(fastify);
 
   fastify.get('/assistant/status', async (req): Promise<AssistantStatus> => {
     const config = readAssistantConfig();
@@ -147,11 +152,13 @@ export async function assistantRoutes(fastify: FastifyInstance) {
     const ping = setInterval(() => emit({ type: 'ping' }), PING_MS);
     const used = { questions: 1, inputTokens: 0, outputTokens: 0, costUsd: 0 };
     const propose = proposer({ store: proposalStore, tenantId, userId, emit, call, signal: stop.signal });
+    // The assistant's eyes: the person's browser draws a visual and sends the picture back
+    const preview = previewer({ store: previewStore, tenantId, userId, emit, signal: stop.signal });
 
     void runAssistant({
       brain,
-      tools: [...ASSISTANT_TOOLS, ...CHANGE_TOOLS],
-      ctx: toolContext(get, propose),
+      tools: [...ASSISTANT_TOOLS, ...CHANGE_TOOLS, PREVIEW_TOOL],
+      ctx: toolContext(get, propose, preview),
       system: ASSISTANT_RULES,
       situation: [situation({ workspace: req.session.tenantName, role, today, screen: describeScreen(parsed.data.screen) }), manualFor(question)]
         .filter(Boolean)

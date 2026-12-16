@@ -25,7 +25,8 @@ function withoutDetails(turn: ChatTurn): ChatTurn {
 
 /** What is saved: the latest turns, with the sending flags left out */
 export function forStorage(turns: ChatTurn[]): AssistantStoredTurn[] {
-  const kept = turns.slice(-ASSISTANT_CHAT_LIMITS.turns).map((t) => ({
+  // Pictures of drawings the assistant looked at stay on screen only (they're large)
+  const kept = turns.slice(-ASSISTANT_CHAT_LIMITS.turns).map(({ previews: _p, ...t }) => ({
     ...t,
     proposals: Object.fromEntries(Object.entries(t.proposals).map(([id, { sending: _s, ...p }]) => [id, p])),
   }));

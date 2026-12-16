@@ -40,6 +40,17 @@ export function TurnView({ turn, onAnswer }: Readonly<{ turn: ChatTurn; onAnswer
       <AssistantMark size="sm" />
       <div className="asst-msg-body">
         <StepsTrail steps={turn.steps} working={working} />
+        {turn.previews?.length ? (
+          <ul className="asst-previews" aria-label="Drawings the assistant looked at">
+            {turn.previews.map((src, i) => (
+              <li key={i}>
+                <a href={src} target="_blank" rel="noreferrer" title="Open full size">
+                  <img src={src} alt={`Drawing the assistant looked at (${i + 1})`} />
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {thinking && (
           <div className="asst-thinking" aria-live="polite">
             <span className="asst-dots" aria-hidden="true">

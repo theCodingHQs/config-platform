@@ -5,6 +5,7 @@
 import { PART_GUIDE, VIS_COLOR_TOKENS, VISUAL_EFFECTS, type VisualInputDef } from '@config-platform/schema';
 import { BUILTIN_SYMBOLS } from '@config-platform/schema/visual-library';
 import { shapeAttrsText } from '../visual-shapes.js';
+import { MAX_LOOKS } from '../preview-tool.js';
 
 /** What each effect looks like */
 export const EFFECT_WORDS: Record<string, string> = {
@@ -79,6 +80,13 @@ x, y stay screen pixels. A floor point (u, v) in tiles, height z: x = (u − v) 
 - Shadows: shadow: true, or an ellipse in var(--vis-shade) at opacity 0.12 under the part.
 - Keep it compact: one reply can only write so much (about 300 shapes is plenty). Reuse symbols, draw runs of tick marks or grid lines as one path ("M x y L x y M …"), leave out tiny decoration and unreadable text, and plan the layout briefly instead of writing it out in your thinking.
 - Rebuilding from a picture: match the layout (sections, their proportions and order), the kinds of parts and the colour roles; use built-in symbols for gauges, lamps, tanks and values; wire every value to a live tag that exists (GET /live/tags) — say which tags you used and which parts have no data yet.
+
+### Look before you propose (preview_visual)
+You can see a drawing: preview_visual has the person's browser draw your draft exactly as the app will (theme colours, built-in and saved symbols, live values) and gives you the picture.
+- Every new or changed drawing or symbol: preview it before propose_changes. Pass the draft as visual, and every symbol it places that isn't saved yet in symbols with the ref the draft uses ("<<1.id>>"). To see a symbol on its own, preview the symbol itself.
+- Check: does it match the request or reference picture (sections, proportions, order)? Anything overlapping, cut off at the edges, misaligned or too small to read? Circles and needles where they belong? Colours right in this mode? Then fix and look again — at most ${MAX_LOOKS} looks per question, so fix everything you saw at once.
+- To see what an existing visual looks like now (e.g. before restyling it), preview it by visualId.
+- In your answer, say briefly what you checked; the person sees the pictures you looked at.
 
 ### Changing an existing visual
 Read it (GET /visuals/:id), change only what was asked, and send the whole visual back with expectedVersion = the version you read. Keep every binding, rule, effect and live tag as it was unless asked — "make it modern" means the look, never the behaviour. A save is refused for: duplicate ids anywhere in the tree, duplicate paint ids, more than 5000 shapes, nesting deeper than 12, a symbol placing itself, a missing or old expectedVersion. Visuals keep no history: there is no undo.

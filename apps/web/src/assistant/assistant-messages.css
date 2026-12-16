@@ -456,3 +456,36 @@
   max-height: 8rem;
   object-fit: cover;
 }
+
+/* Pictures of drawings the assistant looked at (preview_visual) */
+.asst-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.asst-previews a {
+  display: block;
+  overflow: hidden;
+  border: var(--border-width-sm) solid var(--asst-border);
+  border-radius: var(--asst-radius-sm);
+  box-shadow: var(--asst-shadow-sm);
+  background: var(--asst-surface);
+}
+.asst-previews img {
+  display: block;
+  max-width: 14rem;
+  max-height: 9rem;
+  object-fit: contain;
+}
+
+/* Where drawings are drawn for those pictures: on the page, but out of sight */
+.asst-preview-stage {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: -400vw;
+  pointer-events: none;
+  overflow: hidden;
+}

@@ -98,6 +98,33 @@ export interface AssistantChangeResult {
 export const AssistantDecisionInputSchema = z.object({ apply: z.boolean() });
 export type AssistantDecisionInput = z.infer<typeof AssistantDecisionInputSchema>;
 
+/**
+ * A drawing the assistant wants to see: the person's browser draws it (with the app's own drawing
+ * code, theme and live values) and sends a picture back. `symbols` are symbols the drawing places
+ * that aren't saved yet, under the ref the drawing uses (e.g. "<<1.id>>").
+ */
+export interface AssistantPreviewRequest {
+  id: string;
+  visual: { name: string; kind: 'drawing' | 'symbol'; definition: unknown };
+  symbols: Array<{ ref: string; definition: unknown }>;
+}
+
+/** Longest side of a preview picture, in pixels (Claude scales larger pictures down anyway) */
+export const ASSISTANT_PREVIEW_MAX_SIDE = 1568;
+
+export const AssistantPreviewIdSchema = z.string().regex(/^apv_[a-z0-9]{8,32}$/);
+
+/** The browser's answer: a PNG picture (base64), or why it couldn't draw one */
+export const AssistantPreviewInputSchema = z.union([
+  z.object({
+    image: z.string().min(16).max(8_000_000),
+    /** e.g. "dark mode" */
+    note: z.string().max(300).optional(),
+  }),
+  z.object({ error: z.string().min(1).max(500) }),
+]);
+export type AssistantPreviewInput = z.infer<typeof AssistantPreviewInputSchema>;
+
 /** What the chat endpoint streams back, one JSON object per line. */
 export type AssistantEvent =
   /** Something the assistant is looking at, shown as a progress line ("Looking at Orders") */
@@ -108,6 +135,8 @@ export type AssistantEvent =
   | { type: 'proposal'; proposal: AssistantProposalView }
   /** What became of a proposal: applied (with each change's outcome), declined, or not answered */
   | { type: 'proposal-result'; id: string; status: AssistantProposalStatus; results?: AssistantChangeResult[] }
+  /** Draw this visual and send the picture back (POST /assistant/previews/:id) */
+  | { type: 'preview'; request: AssistantPreviewRequest }
   /** Sent while waiting for the person, so proxies keep the connection open */
   | { type: 'ping' }
   | { type: 'done' }
