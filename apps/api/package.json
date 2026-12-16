@@ -30,7 +30,7 @@
     "@fastify/static": "^10.1.5",
     "@fastify/websocket": "^11.3.4",
     "@resvg/resvg-js": "^2.6.2",
-    "argon2": "^0.45.1",
+    "argon2": "^0.45.2",
     "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",
     "echarts": "^6.1.0",

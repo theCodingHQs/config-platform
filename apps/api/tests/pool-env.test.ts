@@ -189,7 +189,7 @@ describe('Database Pool Environment Validation', () => {
         })();
       `;
 
-      const output = execSync(`npx tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
+      const output = execSync(`pnpm exec tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
         cwd: apiRoot,
         stdio: 'pipe',
       }).toString();
@@ -215,7 +215,7 @@ describe('Database Pool Environment Validation', () => {
       `;
 
       try {
-        execSync(`npx tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
+        execSync(`pnpm exec tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
           cwd: apiRoot,
           stdio: 'pipe',
         });
@@ -244,7 +244,7 @@ describe('Database Pool Environment Validation', () => {
       `;
 
       try {
-        execSync(`npx tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
+        execSync(`pnpm exec tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
           cwd: apiRoot,
           stdio: 'pipe',
         });
@@ -276,7 +276,7 @@ describe('Database Pool Environment Validation', () => {
         })();
       `;
 
-      const output = execSync(`npx tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
+      const output = execSync(`pnpm exec tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
         cwd: apiRoot,
         stdio: 'pipe',
       }).toString();
@@ -305,7 +305,7 @@ describe('Database Pool Environment Validation', () => {
         })();
       `;
 
-      const output = execSync(`npx tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
+      const output = execSync(`pnpm exec tsx -e "${testCode.replace(/\n/g, ' ')}"`, {
         cwd: apiRoot,
         stdio: 'pipe',
       }).toString();
