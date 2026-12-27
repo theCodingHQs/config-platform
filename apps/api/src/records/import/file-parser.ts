@@ -2,7 +2,9 @@ import { Readable } from 'node:stream';
 import { parse } from 'csv-parse/sync';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { createRequire } from 'node:module';
+// ExcelJS's styles reader, which isn't part of its public types. A plain import, so the Vercel bundle includes it.
+// @ts-expect-error no types
+import StylesXform from 'exceljs/lib/xlsx/xform/style/styles-xform.js';
 import { inspectZipBuffer } from './zip-guard.js';
 
 export class InvalidFileContentError extends Error {
@@ -172,9 +174,6 @@ async function readSharedStrings(buffer: Buffer): Promise<string[]> {
   }
   return strings;
 }
-
-// ExcelJS's styles reader (not part of its public types)
-const StylesXform = createRequire(import.meta.url)('exceljs/lib/xlsx/xform/style/styles-xform.js');
 
 /**
  * Cell styles (number formats) read straight from the workbook. The streaming reader needs them

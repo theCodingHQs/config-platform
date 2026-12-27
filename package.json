@@ -19,7 +19,7 @@
     "demo:setup": "pnpm --filter @config-platform/demo-sources run setup",
     "demo:sources": "pnpm --filter @config-platform/demo-sources run start",
     "build": "pnpm -r build",
-    "build:vercel": "pnpm --filter @config-platform/api... --filter @config-platform/web build && pnpm --filter @config-platform/api db:migrate:release",
+    "build:vercel": "pnpm --filter @config-platform/api... --filter @config-platform/web build && pnpm --filter @config-platform/api build:function && pnpm --filter @config-platform/api db:migrate:release",
     "test": "pnpm -r test"
   },
   "devDependencies": {
