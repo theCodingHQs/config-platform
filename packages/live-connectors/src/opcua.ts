@@ -1,19 +1,11 @@
 /**
  * OPC UA source: subscribes to the configured nodes; whenever one changes, sends every latest
  * value as one JSON message, e.g. { "speed": 41.5, "state": "running" }.
+ *
+ * The OPC UA library is large, so it's loaded when the first connection starts: an app without OPC
+ * UA connections starts faster, and on Vercel (where the library fails to load) isn't affected.
  */
-import {
-  AttributeIds,
-  ClientMonitoredItem,
-  ClientSubscription,
-  MessageSecurityMode,
-  OPCUAClient,
-  SecurityPolicy,
-  TimestampsToReturn,
-  UserTokenType,
-  type ClientSession,
-  type DataValue,
-} from 'node-opcua-client';
+import type { ClientSession, ClientSubscription, DataValue, OPCUAClient } from 'node-opcua-client';
 import type { AdapterEvents, AdapterSettings, LiveAdapter } from './adapter-types.js';
 import { Backoff } from './backoff.js';
 import { describeConnectionError } from './connection-errors.js';
@@ -55,23 +47,27 @@ export function createOpcUaAdapter(settings: AdapterSettings, events: AdapterEve
   const connect = async () => {
     if (stopped) return;
     events.onState('connecting');
-    client = OPCUAClient.create({
-      applicationName: 'ConfigPlatform live data',
-      securityMode: MessageSecurityMode[settings.securityMode as keyof typeof MessageSecurityMode] ?? MessageSecurityMode.None,
-      securityPolicy: SecurityPolicy[settings.securityPolicy as keyof typeof SecurityPolicy] ?? SecurityPolicy.None,
-      endpointMustExist: false,
-      keepSessionAlive: true,
-      // Our own backoff handles the first connection; the library handles drops after it
-      connectionStrategy: { initialDelay: 1000, maxDelay: 30_000, maxRetry: 1 },
-    });
-    client.on('connection_lost', () => events.onState('disconnected'));
-    client.on('connection_reestablished', () => events.onState('connected'));
     try {
+      const opcua = await import('node-opcua-client');
+      // Stopped while the library was loading
+      if (stopped) return;
+      const { MessageSecurityMode, SecurityPolicy } = opcua;
+      client = opcua.OPCUAClient.create({
+        applicationName: 'ConfigPlatform live data',
+        securityMode: MessageSecurityMode[settings.securityMode as keyof typeof MessageSecurityMode] ?? MessageSecurityMode.None,
+        securityPolicy: SecurityPolicy[settings.securityPolicy as keyof typeof SecurityPolicy] ?? SecurityPolicy.None,
+        endpointMustExist: false,
+        keepSessionAlive: true,
+        // Our own backoff handles the first connection; the library handles drops after it
+        connectionStrategy: { initialDelay: 1000, maxDelay: 30_000, maxRetry: 1 },
+      });
+      client.on('connection_lost', () => events.onState('disconnected'));
+      client.on('connection_reestablished', () => events.onState('connected'));
       await client.connect(endpoint);
       session = await client.createSession(
-        settings.username ? { type: UserTokenType.UserName, userName: String(settings.username), password: String(settings.password ?? '') } : undefined,
+        settings.username ? { type: opcua.UserTokenType.UserName, userName: String(settings.username), password: String(settings.password ?? '') } : undefined,
       );
-      subscription = ClientSubscription.create(session, {
+      subscription = opcua.ClientSubscription.create(session, {
         requestedPublishingInterval: sampling,
         requestedLifetimeCount: 100,
         requestedMaxKeepAliveCount: 10,
@@ -80,11 +76,11 @@ export function createOpcUaAdapter(settings: AdapterSettings, events: AdapterEve
         priority: 10,
       });
       for (const { key, nodeId } of nodes) {
-        const item = ClientMonitoredItem.create(
+        const item = opcua.ClientMonitoredItem.create(
           subscription,
-          { nodeId, attributeId: AttributeIds.Value },
+          { nodeId, attributeId: opcua.AttributeIds.Value },
           { samplingInterval: sampling, discardOldest: true, queueSize: 1 },
-          TimestampsToReturn.Both,
+          opcua.TimestampsToReturn.Both,
         );
         item.on('changed', (dataValue: DataValue) => {
           latest[key] = plainOpcUaValue(dataValue.value?.value);
