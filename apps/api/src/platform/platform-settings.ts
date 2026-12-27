@@ -74,6 +74,7 @@ class PlatformSettingsService {
     this.stored = {};
   }
   private refreshTimer: NodeJS.Timeout | null = null;
+  private loadedAt = 0;
 
   /** Reads the saved settings into memory (safe before the table exists: then nothing is saved). */
   async load(): Promise<void> {
@@ -84,6 +85,12 @@ class PlatformSettingsService {
       if (err?.code !== '42P01') throw err; // undefined_table: catalog not migrated yet
       this.stored = {};
     }
+    this.loadedAt = Date.now();
+  }
+
+  /** For serverless hosts, where the refresh timer doesn't run: reads the settings again when they're old */
+  async refreshIfOlderThan(maxAgeMs: number): Promise<void> {
+    if (Date.now() - this.loadedAt > maxAgeMs) await this.load();
   }
 
   startAutoRefresh(intervalMs = 60_000): void {

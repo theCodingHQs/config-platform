@@ -9,6 +9,8 @@
  * workspace has used its monthly budget, while the person's previous question is still running,
  * or after too many questions in an hour; one question may spend at most MAX_QUESTION_COST_USD.
  */
+import { waitUntil } from '@vercel/functions';
+import { isServerless } from '../serverless.js';
 import { PassThrough } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { AssistantChatInputSchema, AssistantDecisionInputSchema, todayPlainDate, type AssistantEvent, type AssistantStatus } from '@config-platform/schema';
@@ -151,11 +153,20 @@ export async function assistantRoutes(fastify: FastifyInstance) {
     };
     const ping = setInterval(() => emit({ type: 'ping' }), PING_MS);
     const used = { questions: 1, inputTokens: 0, outputTokens: 0, costUsd: 0 };
-    const propose = proposer({ store: proposalStore, tenantId, userId, emit, call, signal: stop.signal });
+    const propose = proposer({
+      store: proposalStore,
+      tenantId,
+      userId,
+      emit,
+      call,
+      signal: stop.signal,
+      // A Vercel function ends after 5 minutes: stop waiting while there's time left to say so
+      ...(isServerless() ? { waitMs: 3 * 60_000 } : {}),
+    });
     // The assistant's eyes: the person's browser draws a visual and sends the picture back
     const preview = previewer({ store: previewStore, tenantId, userId, emit, signal: stop.signal });
 
-    void runAssistant({
+    const run = runAssistant({
       brain,
       tools: [...ASSISTANT_TOOLS, ...CHANGE_TOOLS, PREVIEW_TOOL],
       ctx: toolContext(get, propose, preview),
@@ -186,8 +197,10 @@ export async function assistantRoutes(fastify: FastifyInstance) {
         turn.done();
         stream.end();
         // Every question counts toward the workspace's budget, also one that stopped half-way
-        recordUsage(tenantId, used).catch((err) => req.log.error({ err }, 'could not record assistant usage'));
+        return recordUsage(tenantId, used).catch((err) => req.log.error({ err }, 'could not record assistant usage'));
       });
+    // On Vercel, keeps the function going until the usage is saved (elsewhere this does nothing)
+    waitUntil(run);
 
     return reply
       .header('Content-Type', 'application/x-ndjson; charset=utf-8')

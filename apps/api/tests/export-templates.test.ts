@@ -390,7 +390,7 @@ describe('Export Templates & Streaming Engine', () => {
   });
 
   it('5. Download token is single-use and expires after 60 seconds', async () => {
-    const tokenPayload = downloadTokenStore.createToken({
+    const tokenPayload = await downloadTokenStore.createToken({
       tenantId: testTenantA,
       userId: ownerSessionA.userId,
       userEmail: ownerSessionA.email,
@@ -400,16 +400,16 @@ describe('Export Templates & Streaming Engine', () => {
     });
 
     // Use once -> success
-    const firstUse = downloadTokenStore.consumeToken(tokenPayload.token);
+    const firstUse = await downloadTokenStore.consumeToken(tokenPayload.token);
     expect(firstUse).toBeDefined();
     expect(firstUse?.params.entityId).toBe(orderEntityId);
 
     // Use twice -> fails (single-use)
-    const secondUse = downloadTokenStore.consumeToken(tokenPayload.token);
+    const secondUse = await downloadTokenStore.consumeToken(tokenPayload.token);
     expect(secondUse).toBeNull();
 
     // Test token expiration: create token with past expiry
-    const expiredToken = downloadTokenStore.createToken({
+    const expiredToken = await downloadTokenStore.createToken({
       tenantId: testTenantA,
       userId: ownerSessionA.userId,
       userEmail: ownerSessionA.email,
@@ -418,7 +418,7 @@ describe('Export Templates & Streaming Engine', () => {
       format: 'csv',
       ttlSeconds: -1, // already expired
     });
-    const expiredAttempt = downloadTokenStore.consumeToken(expiredToken.token);
+    const expiredAttempt = await downloadTokenStore.consumeToken(expiredToken.token);
     expect(expiredAttempt).toBeNull();
   });
 

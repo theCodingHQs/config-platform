@@ -58,6 +58,22 @@ In production, the Fastify API service serves both the API routes and the built 
 
 ---
 
+### Vercel and Neon (demo without live data)
+
+`vercel.json` serves the web app as static files and runs the whole API as one function (`api/index.mjs` → `apps/api/src/vercel.ts`). Docker is still the way to run everything.
+
+1. Create a Neon database. Prepare it from this computer, with `DATABASE_URL` and `DATABASE_URL_DIRECT` set to its pooled and direct addresses: `pnpm db:migrate`, then `pnpm bootstrap:owner`.
+2. Import the repository in Vercel, keeping the root directory as it is, and set `DATABASE_URL`, `DATABASE_URL_DIRECT`, `COOKIE_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `PUBLIC_URL`, `TRUST_PROXY=true` and `SIGNUP_MODE=invite_only`.
+3. Production deployments update the database during the build. Preview deployments never do.
+
+What differs there:
+- **Live data is off**: connections, live rules, edge agents and refreshing pages when someone else changes a record.
+- **Scheduled reports are not sent**, as nothing runs between requests.
+- **Uploads are limited to 4 MB**, and an assistant's proposal waits 3 minutes for an answer.
+- Sign-in limits are counted in the database. The per-minute limits on exports and imports are counted by each copy of the function.
+
+---
+
 ### Required Environment Variables
 
 #### 1. Secrets (Sensitive Credentials)

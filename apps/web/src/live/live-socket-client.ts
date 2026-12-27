@@ -9,6 +9,7 @@
  * anything they show moved (see use-live-selector).
  */
 import type { LiveClientMessage, LiveConnectionStatus, LiveServerMessage, TagValue } from "@config-platform/schema";
+import { LIVE_DATA_AVAILABLE } from "../config";
 import { liveSocketUrl } from "./live-api";
 
 export type RecordsChanged = Array<{ entityId: string; entityName: string }>;
@@ -58,6 +59,8 @@ export class LiveSocketClient {
     private readonly closeDelayMs = 2000,
     /** When listeners hear about changes: once per frame (tests pass one that runs at once) */
     private readonly scheduleNotify: (flush: () => void) => void = nextFrame,
+    /** Off on hosts that can't hold the socket open: it stays idle instead of retrying for ever */
+    private readonly available: boolean = LIVE_DATA_AVAILABLE,
   ) {}
 
   private notifyQueued = false;
@@ -116,7 +119,7 @@ export class LiveSocketClient {
   private ensureOpen(): void {
     if (this.closeTimer) clearTimeout(this.closeTimer);
     this.closeTimer = null;
-    if (this.ws || this.retryTimer) return;
+    if (!this.available || this.ws || this.retryTimer) return;
     this.update({ socket: "connecting" });
     const ws = this.createSocket(this.url());
     this.ws = ws;

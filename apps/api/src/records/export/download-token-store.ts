@@ -1,4 +1,9 @@
+/**
+ * One-time export download links, in the database: the download may reach another app server than
+ * the one that made the link. Only a hash of each token is stored.
+ */
 import crypto from 'node:crypto';
+import { pool } from '../../db/pool.js';
 import type { TenantRole } from '../../auth/auth-types.js';
 
 export interface DownloadTokenPayload {
@@ -17,10 +22,10 @@ export interface DownloadTokenPayload {
   expiresAt: number;
 }
 
-export class DownloadTokenStore {
-  private tokens = new Map<string, DownloadTokenPayload>();
+const hashOf = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
-  createToken(params: {
+export class DownloadTokenStore {
+  async createToken(params: {
     tenantId: string;
     userId: string;
     userEmail: string;
@@ -31,14 +36,13 @@ export class DownloadTokenStore {
     filters?: any;
     parameters?: any;
     ttlSeconds?: number;
-  }): { token: string; expiresIn: number } {
-    this.pruneExpired();
+  }): Promise<{ token: string; expiresIn: number }> {
+    await pool.query(`DELETE FROM public.export_download WHERE expires_at < NOW()`);
     const token = crypto.randomBytes(32).toString('hex');
     const ttlSeconds = params.ttlSeconds ?? 60;
     const expiresAt = Date.now() + ttlSeconds * 1000;
 
-    const payload: DownloadTokenPayload = {
-      token,
+    const payload: Omit<DownloadTokenPayload, 'token'> = {
       tenantId: params.tenantId,
       userId: params.userId,
       userEmail: params.userEmail,
@@ -53,7 +57,12 @@ export class DownloadTokenStore {
       expiresAt,
     };
 
-    this.tokens.set(token, payload);
+    await pool.query(`INSERT INTO public.export_download (token_hash, tenant_id, payload, expires_at) VALUES ($1, $2, $3, $4)`, [
+      hashOf(token),
+      params.tenantId,
+      JSON.stringify(payload),
+      new Date(expiresAt),
+    ]);
     return { token, expiresIn: ttlSeconds };
   }
 
@@ -61,29 +70,14 @@ export class DownloadTokenStore {
    * Consumes a token. Returns the payload and deletes the token immediately (single-use).
    * Returns null if token does not exist or has expired.
    */
-  consumeToken(token: string): DownloadTokenPayload | null {
-    const payload = this.tokens.get(token);
-    if (!payload) {
-      return null;
-    }
-
-    // Always delete token on access (single use)
-    this.tokens.delete(token);
-
-    if (Date.now() > payload.expiresAt) {
-      return null;
-    }
-
-    return payload;
-  }
-
-  private pruneExpired(): void {
-    const now = Date.now();
-    for (const [key, value] of this.tokens.entries()) {
-      if (now > value.expiresAt) {
-        this.tokens.delete(key);
-      }
-    }
+  async consumeToken(token: string): Promise<DownloadTokenPayload | null> {
+    const res = await pool.query<{ payload: Omit<DownloadTokenPayload, 'token'> }>(
+      `DELETE FROM public.export_download WHERE token_hash = $1 RETURNING payload`,
+      [hashOf(token)]
+    );
+    const payload = res.rows[0]?.payload;
+    if (!payload || Date.now() > payload.expiresAt) return null;
+    return { token, ...payload };
   }
 }
 

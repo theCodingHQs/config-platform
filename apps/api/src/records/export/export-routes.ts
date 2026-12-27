@@ -119,7 +119,7 @@ export async function exportRoutes(fastify: FastifyInstance) {
         }
       }
 
-      const { token, expiresIn } = downloadTokenStore.createToken({
+      const { token, expiresIn } = await downloadTokenStore.createToken({
         tenantId,
         userId,
         userEmail,
@@ -148,7 +148,7 @@ export async function exportRoutes(fastify: FastifyInstance) {
     const { token } = req.params as { token: string };
     const { tenantId, userId, role } = req.session;
 
-    const payload = downloadTokenStore.consumeToken(token);
+    const payload = await downloadTokenStore.consumeToken(token);
     if (!payload) {
       return reply.status(404).send({
         statusCode: 404,

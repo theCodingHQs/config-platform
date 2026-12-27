@@ -2,6 +2,8 @@ import pg from 'pg';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
+import { attachDatabasePool } from '@vercel/functions';
+import { isServerless } from '../serverless.js';
 
 // Load .env from root or current directory
 const __filename = fileURLToPath(import.meta.url);
@@ -193,15 +195,20 @@ function survivePoolErrors(label: string, target: pg.Pool): pg.Pool {
   const log = (err: Error) => console.warn(`[db] ${label}: a connection dropped (${err.message}); a new one opens on the next query`);
   target.on('error', log);
   target.on('connect', (client) => client.on('error', log));
+  // Closes idle connections before Vercel pauses the function
+  if (isServerless()) attachDatabasePool(target);
   return target;
 }
+
+/** Many copies of a serverless function share the database's connections, so each takes few and gives them back soon */
+const poolSize = (max: number, serverlessMax: number) =>
+  isServerless() ? { max: serverlessMax, idleTimeoutMillis: 5000 } : { max, idleTimeoutMillis: 30000 };
 
 const KEEP_ALIVE = { keepAlive: true, keepAliveInitialDelayMillis: 10000 };
 
 export const pool = survivePoolErrors('pool', new Pool({
   connectionString: databaseUrl,
-  max: 20,
-  idleTimeoutMillis: 30000,
+  ...poolSize(20, 5),
   connectionTimeoutMillis: 10000,
   ssl: getPoolSslConfig(databaseUrl),
   ...KEEP_ALIVE,
@@ -276,8 +283,7 @@ export function getDirectDatabaseUrl(): string {
 
 export const directPool = survivePoolErrors('direct pool', new Pool({
   connectionString: getDirectDatabaseUrl(),
-  max: 10,
-  idleTimeoutMillis: 30000,
+  ...poolSize(10, 2),
   connectionTimeoutMillis: 10000,
   ssl: getPoolSslConfig(getDirectDatabaseUrl()),
   ...KEEP_ALIVE,
@@ -290,8 +296,7 @@ export const directPool = survivePoolErrors('direct pool', new Pool({
  */
 export const liveNotifyPool = survivePoolErrors('live notify pool', new Pool({
   connectionString: databaseUrl,
-  max: 3,
-  idleTimeoutMillis: 30000,
+  ...poolSize(3, 1),
   connectionTimeoutMillis: 10000,
   ssl: getPoolSslConfig(databaseUrl),
   ...KEEP_ALIVE,

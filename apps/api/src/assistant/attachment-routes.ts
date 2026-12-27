@@ -4,6 +4,7 @@
  *
  * For people who may use the assistant (builder and up).
  */
+import { uploadLimitMb } from '../serverless.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AssistantChatIdSchema, AssistantFileIdSchema } from '@config-platform/schema';
 import { csrfCheckHook } from '../auth/session-middleware.js';
@@ -37,9 +38,9 @@ export async function attachmentRoutes(fastify: FastifyInstance) {
     try {
       upload = await readUpload(req);
     } catch (err: any) {
-      // The upload limit (10 MB) was passed, or the request wasn't a file upload
+      // The upload limit was passed, or the request wasn't a file upload
       const tooBig = err?.code === 'FST_REQ_FILE_TOO_LARGE' || err?.statusCode === 413;
-      return refuse(reply, tooBig ? 413 : 400, tooBig ? 'Files can be up to 10 MB' : 'Send a file');
+      return refuse(reply, tooBig ? 413 : 400, tooBig ? `Files can be up to ${uploadLimitMb()} MB` : 'Send a file');
     }
     if (!upload) return refuse(reply, 400, 'Send a file');
     if (!AssistantChatIdSchema.safeParse(upload.chatId).success) return refuse(reply, 400, 'Say which chat the file is for');

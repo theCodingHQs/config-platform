@@ -6,6 +6,7 @@
     "dev": "pnpm --filter @config-platform/schema --filter @config-platform/edge-agent build && pnpm --parallel  --filter @config-platform/web --filter @config-platform/demo-sources run dev",
     "dev:api": "pnpm --filter @config-platform/api dev",
     "dev:web": "pnpm --filter @config-platform/web dev",
+    "db:migrate": "pnpm --filter @config-platform/api db:migrate",
     "bootstrap:owner": "pnpm --filter @config-platform/api bootstrap:owner",
     "bootstrap:owner:prod": "pnpm --filter @config-platform/api bootstrap:owner:prod",
     "user:add": "pnpm --filter @config-platform/api user:add",
@@ -18,6 +19,7 @@
     "demo:setup": "pnpm --filter @config-platform/demo-sources run setup",
     "demo:sources": "pnpm --filter @config-platform/demo-sources run start",
     "build": "pnpm -r build",
+    "build:vercel": "pnpm --filter @config-platform/api... --filter @config-platform/web build && pnpm --filter @config-platform/api db:migrate:release",
     "test": "pnpm -r test"
   },
   "devDependencies": {

@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '../config';
 import React, { useState } from 'react';
 import {
   X,
@@ -104,9 +105,8 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
   const handleFileChange = async (selectedFile: File) => {
     if (!selectedFile) return;
 
-    // Validate size (< 10 MB)
-    if (selectedFile.size > 10 * 1024 * 1024) {
-      setErrorMessage('File exceeds the 10 MB upload limit. Please select a smaller file.');
+    if (selectedFile.size > MAX_UPLOAD_BYTES) {
+      setErrorMessage(`File exceeds the ${MAX_UPLOAD_MB} MB upload limit. Please select a smaller file.`);
       return;
     }
 
@@ -384,7 +384,7 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
                   {file ? file.name : 'Choose a CSV or Excel (.xlsx) file to upload'}
                 </div>
                 <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-                  Supports CSV (UTF-8, with or without BOM) and Excel (.xlsx) up to 10 MB
+                  Supports CSV (UTF-8, with or without BOM) and Excel (.xlsx) up to {MAX_UPLOAD_MB} MB
                 </div>
               </div>
 

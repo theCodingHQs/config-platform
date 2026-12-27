@@ -1,3 +1,4 @@
+import { LIVE_DATA_AVAILABLE } from "./config";
 import React, { useState, useEffect } from "react";
 import {
   BrowserRouter,
@@ -61,6 +62,7 @@ const PlatformSetup = React.lazy(() =>
 const ReportSchedules = React.lazy(() =>
   import("./studio/ReportSchedules").then((m) => ({ default: m.ReportSchedules }))
 );
+const LiveUnavailable = React.lazy(() => import("./studio/live/LiveUnavailable").then((m) => ({ default: m.LiveUnavailable })));
 const LiveStudio = React.lazy(() => import("./studio/live/LiveStudio").then((m) => ({ default: m.LiveStudio })));
 const VisualsStudio = React.lazy(() => import("./studio/visuals/VisualsStudio").then((m) => ({ default: m.VisualsStudio })));
 const ThemeStudio = React.lazy(() =>
@@ -890,7 +892,7 @@ function AppContent({ user }: { user: CurrentUser }) {
               <Route
                 // Each Live screen (a connection, a rule, a tab) has its own address: see live-route.ts
                 path="/studio/live/*"
-                element={<div className="page-container"><LiveStudio /></div>}
+                element={<div className="page-container">{LIVE_DATA_AVAILABLE ? <LiveStudio /> : <LiveUnavailable />}</div>}
               />
               <Route
                 path="/studio/visuals"

@@ -14,8 +14,10 @@ import { LiveCluster } from './live-cluster.js';
 import { AgentRelay } from './agent-relay.js';
 import { agentGateway } from '../agents/agent-gateway.js';
 import { agentHub } from '../agents/agent-hub.js';
+import { isServerless } from '../../serverless.js';
 
-const solo = process.env.LIVE_CLUSTER === 'off';
+// Serverless: live connections never start, so there's nothing to announce to other servers
+const solo = process.env.LIVE_CLUSTER === 'off' || isServerless();
 
 export const liveCluster = new LiveCluster(
   liveHub,

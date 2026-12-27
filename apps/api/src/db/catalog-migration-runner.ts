@@ -806,6 +806,29 @@ export const catalogMigrations: CatalogMigration[] = [
       `);
     },
   },
+  {
+    version: 35,
+    name: '035_shared_request_state',
+    up: async (client: PoolClient) => {
+      // What one request leaves for a later one, which may reach another app server: export
+      // download links, and (on serverless hosts) sign-in attempt counts. Keys are hashed.
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.export_download (
+          token_hash CHAR(64) PRIMARY KEY,
+          tenant_id VARCHAR(64) NOT NULL REFERENCES public.tenant(id) ON DELETE CASCADE,
+          payload JSONB NOT NULL,
+          expires_at TIMESTAMPTZ NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS export_download_expires ON public.export_download (expires_at);
+        CREATE TABLE IF NOT EXISTS public.rate_limit (
+          key_hash CHAR(64) PRIMARY KEY,
+          hits INT NOT NULL,
+          reset_at TIMESTAMPTZ NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS rate_limit_reset ON public.rate_limit (reset_at);
+      `);
+    },
+  },
 ];
 
 /**

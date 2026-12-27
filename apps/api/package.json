@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "db:migrate": "tsx src/scripts/migrate.ts",
+    "db:migrate:release": "node dist/scripts/migrate.js --release-only",
     "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts",
     "bootstrap:owner:prod": "node dist/scripts/bootstrap-owner.js",
     "user:add": "tsx src/scripts/add-user.ts",
@@ -30,6 +32,7 @@
     "@fastify/static": "^10.1.5",
     "@fastify/websocket": "^11.3.4",
     "@resvg/resvg-js": "^2.6.2",
+    "@vercel/functions": "^4.0.8",
     "argon2": "^0.45.2",
     "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",

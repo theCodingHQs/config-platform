@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ASSISTANT_FILE_LIMITS, type AssistantAttachment } from "@config-platform/schema";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "../config";
 import { uploadAssistantFile } from "./assistant-files-api";
 
 export interface PendingFile {
@@ -17,8 +18,6 @@ export interface PendingFile {
   error?: string;
 }
 
-/** The upload limit of the server for any one file */
-const MAX_UPLOAD = 10 * 1024 * 1024;
 let counter = 0;
 
 export function usePendingFiles(chatId: string, upload = uploadAssistantFile) {
@@ -57,8 +56,8 @@ export function usePendingFiles(chatId: string, upload = uploadAssistantFile) {
         if (preview) previews.current.add(preview);
         const name = file.name || "pasted image";
         const entry: PendingFile =
-          file.size > MAX_UPLOAD
-            ? { key, name, size: file.size, preview, status: "failed", error: "Files can be up to 10 MB" }
+          file.size > MAX_UPLOAD_BYTES
+            ? { key, name, size: file.size, preview, status: "failed", error: `Files can be up to ${MAX_UPLOAD_MB} MB` }
             : { key, name, size: file.size, preview, status: "uploading" };
         return { entry, file };
       });

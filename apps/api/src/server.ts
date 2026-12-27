@@ -49,6 +49,8 @@ import { visualRoutes } from './visuals/visual-routes.js';
 import { sharedRoutes } from './shared-library/shared-routes.js';
 import { livePushRoutes } from './live/live-push-routes.js';
 import { agentSocketRoutes } from './live/agents/agent-socket-routes.js';
+import { liveUnavailableRoutes } from './live/live-unavailable-routes.js';
+import { isServerless, uploadLimitBytes } from './serverless.js';
 import { agentRoutes } from './live/agents/agent-routes.js';
 import { assistantRoutes } from './assistant/assistant-routes.js';
 
@@ -151,10 +153,10 @@ export async function buildServer() {
     redis: undefined, // in-memory store is fine for single node
   });
 
-  // ─── Multipart Support (10MB Cap) ───────────────────────────
+  // ─── Multipart Support ──────────────────────────────────────
   await fastify.register(fastifyMultipart, {
     limits: {
-      fileSize: 10 * 1024 * 1024, // 10 MB default cap
+      fileSize: uploadLimitBytes(),
       files: 1,
     },
   });
@@ -333,10 +335,14 @@ export async function buildServer() {
   await fastify.register(async (apiApp) => {
     // Auth routes (public – signup, login, logout, CSRF, etc.)
     await apiApp.register(authRoutes);
-    // Devices push live messages with a connection token (no sign-in)
-    await apiApp.register(livePushRoutes);
-    // Edge agents connect with their own token (no sign-in)
-    await apiApp.register(agentSocketRoutes);
+    if (isServerless()) {
+      await apiApp.register(liveUnavailableRoutes);
+    } else {
+      // Devices push live messages with a connection token (no sign-in)
+      await apiApp.register(livePushRoutes);
+      // Edge agents connect with their own token (no sign-in)
+      await apiApp.register(agentSocketRoutes);
+    }
 
     // Protected routes (session required)
     await apiApp.register(async (protectedApp) => {
@@ -356,7 +362,7 @@ export async function buildServer() {
       await protectedApp.register(reportScheduleRoutes);
       await protectedApp.register(platformRoutes);
       await protectedApp.register(liveRoutes);
-      await protectedApp.register(liveSocketRoutes);
+      if (!isServerless()) await protectedApp.register(liveSocketRoutes);
       await protectedApp.register(liveRuleRoutes);
       await protectedApp.register(agentRoutes);
       await protectedApp.register(visualRoutes);
@@ -367,7 +373,8 @@ export async function buildServer() {
 
   // ─── Static Web App Serving & SPA Fallback ───────────────────
   const distPath = getWebDistPath();
-  if (fs.existsSync(distPath)) {
+  // On Vercel its own network serves the web app; the function only answers /api
+  if (!isServerless() && fs.existsSync(distPath)) {
     await fastify.register(fastifyStatic, {
       root: distPath,
       prefix: '/',
